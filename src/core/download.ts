@@ -1,6 +1,7 @@
 import RNFetchBlob from 'rn-fetch-blob';
 import {toMD5, toast, requestStoragePermission} from '@/utils/tools';
-import { getMusicUrl, getLyricInfo } from '@/core/music';
+import { getMusicUrl, getLyricInfo, getPicPath } from '@/core/music';
+import { getPlayQuality, QUALITY_RANK } from '@/core/music/utils';
 import {getFileExtension, getFileExtensionFromUrl} from '@/screens/Home/Views/Mylist/MusicList/download/utils';
 import { mergeLyrics } from '@/screens/Home/Views/Mylist/MusicList/download/lrcTool';
 import {writeFile, unlink} from '@/utils/fs';
@@ -9,11 +10,7 @@ import settingState from '@/store/setting/state';
 import downloadState from '@/store/download/state';
 import downloadActions from '@/store/download/action';
 import {filterFileName, sizeFormate} from "@/utils";
-import { getPicUrl } from '@/core/music/online'
-import { getOneDriveConfig, getOneDriveDownloadFolder, uploadOneDriveFile } from '@/core/oneDrive/drive'
-import { getValidOneDriveAuth } from '@/core/oneDrive/auth'
 import DownloadTask = LX.Download.DownloadTask
-import wySdk from '@/utils/musicSdk/wy'
 
 const taskQueue: DownloadTask[] = [];
 let isProcessing = false;
@@ -83,16 +80,6 @@ const getDownloadHeaders = (task: DownloadTask) => {
   return DOWNLOAD_HEADERS
 }
 let currentDownloadTask: any | null = null;
-type DownloadTarget = 'local' | 'onedrive';
-
-const getTaskTarget = (task: DownloadTask): DownloadTarget => task.target ?? 'local'
-
-const getTaskAudioFileName = (task: DownloadTask) => {
-  // 优先用落盘后的真实扩展名：B 站直链是 fMP4，会从 .mp3 纠正成 .m4a
-  const actual = task.filePath.match(/\.([0-9a-z]+)$/i)
-  return `${task.fileName}.${actual ? actual[1] : getFileExtension(task.quality)}`
-}
-
 /**
  * 按文件头判断真实容器。B 站 dash 音频是 fMP4（ftyp iso5 / mp41 / dash），
  * 但文件名是按音质给的 .mp3，标签库按扩展名找 MP3 帧头就会报
@@ -102,7 +89,9 @@ const sniffAudioExt = async (filePath: string): Promise<string | null> => {
   const probePath = `${RNFetchBlob.fs.dirs.CacheDir}/lx_ext_probe_${Date.now()}.bin`;
   try {
     await RNFetchBlob.fs.slice(filePath, probePath, 0, 16);
-    const head = await RNFetchBlob.fs.readFile(probePath, 'ascii');
+    // Android 的 rn-fetch-blob 以字节数组返回 ASCII 文件内容。
+    const bytes = await RNFetchBlob.fs.readFile(probePath, 'ascii');
+    const head = Array.isArray(bytes) ? String.fromCharCode(...bytes) : bytes;
     if (typeof head === 'string') {
       if (head.includes('ftyp')) return 'm4a';
       if (head.includes('fLaC')) return 'flac';
@@ -144,9 +133,6 @@ const processQueue = async () => {
     await startDownload(task);
   } catch (error: any) {
     downloadActions.updateTask(task.id, { status: 'error', errorMsg: error.message });
-    if (getTaskTarget(task) === 'onedrive') {
-      toast(`OneDrive 下载失败：${error.message}`, 'long');
-    }
   } finally {
     isProcessing = false;
     processQueue();
@@ -155,32 +141,13 @@ const processQueue = async () => {
 
 const startDownload = async (task: DownloadTask) => {
   downloadActions.updateTask(task.id, { status: 'downloading' });
-  const target = getTaskTarget(task);
-  if (target === 'onedrive') {
-    await getValidOneDriveAuth();
-  }
 
-  let url: string;
-  if (task.isForceCookie && task.musicInfo.source === 'wy') {
-    const highQualityLevels: LX.Quality[] = ['flac', 'hires', 'master', 'atmos', 'atmos_plus'];
-    console.log(`[Batch Download] Forcing cookie for ${task.musicInfo.name}`);
-    try {
-      const result = await wySdk.cookie.getMusicUrl(task.musicInfo, task.quality).promise;
-      if (!result.url) throw new Error('Cookie 未能获取到URL');
-      if (result.level === 'exhigh' && highQualityLevels.includes(task.quality)) {
-        throw new Error(`请求的音质 ${task.quality} 不可用`);
-      }
-      url = result.url;
-    } catch (error: any) {
-      throw new Error(`获取下载地址失败：${error.message}`);
-    }
-  } else {
-    url = await getMusicUrl({ musicInfo: task.musicInfo, quality: task.quality, isRefresh: true });
-  }
+  const url = await getMusicUrl({ musicInfo: task.musicInfo, quality: task.quality, isRefresh: true });
+  if (!url) throw new Error('音源未返回下载地址');
 
-  if (target === 'local') await requestStoragePermission()
+  await requestStoragePermission()
 
-  if (!task.isForceCookie) {
+  if (!task.isBatch) {
     toast(`${task.fileName} 正在下载...`, 'short');
   }
   let lastWritten = 0;
@@ -214,60 +181,16 @@ const startDownload = async (task: DownloadTask) => {
       });
     });
 
-    await downloadTask;
+    const response = await downloadTask;
+    const { status, headers } = response.info();
+    const contentType = headers?.['Content-Type'] ?? headers?.['content-type'] ?? '';
+    if (status < 200 || status >= 300 || status === 204 || /^(text\/html|application\/json)/i.test(contentType)) {
+      await unlink(task.filePath).catch(() => {});
+      throw new Error(`音源未返回音频（HTTP ${status}）`);
+    }
     console.log('下载完成:', task.fileName);
     await fixAudioExtension(task);
     await handleMetadata(task, task.filePath);
-    if (target === 'onedrive') {
-      const config = await getOneDriveConfig();
-      const downloadFolder = getOneDriveDownloadFolder(config);
-      const uploadFileName = getTaskAudioFileName(task);
-      const lyricPath = task.filePath.substring(0, task.filePath.lastIndexOf('.')) + '.lrc';
-      try {
-        toast(`${uploadFileName} 正在上传到 OneDrive...`, 'short');
-        const result = await uploadOneDriveFile({
-          localPath: task.filePath,
-          fileName: uploadFileName,
-          folder: downloadFolder,
-          onProgress(uploaded, total) {
-            const percent = total > 0 ? uploaded / total : 0;
-            downloadActions.updateTask(task.id, {
-              progress: {
-                ...task.progress,
-                percent,
-                downloaded: uploaded,
-                total,
-                speed: 'OneDrive',
-              },
-            });
-          },
-        });
-
-        if (settingState.setting['download.writeLyric'] && await RNFetchBlob.fs.exists(lyricPath)) {
-          await uploadOneDriveFile({
-            localPath: lyricPath,
-            fileName: `${task.fileName}.lrc`,
-            folder: downloadFolder,
-          });
-        }
-
-        downloadActions.updateTask(task.id, {
-          status: 'completed',
-          remotePath: result.remotePath,
-          remoteUrl: result.item.webUrl,
-          progress: {
-            ...task.progress,
-            percent: 1,
-            total: result.item.size ?? task.progress.total,
-          },
-        });
-        toast(`${uploadFileName} 已上传到 OneDrive!`, 'short');
-        return;
-      } finally {
-        await unlink(task.filePath).catch(() => {});
-        await unlink(lyricPath).catch(() => {});
-      }
-    }
     try {
       await RNFetchBlob.fs.scanFile([{ path: task.filePath }]);
       console.log(`[Download Manager] Media scan requested for: ${task.filePath}`);
@@ -276,7 +199,7 @@ const startDownload = async (task: DownloadTask) => {
     }
     downloadActions.updateTask(task.id, { status: 'completed', progress: { ...task.progress, percent: 1 } });
 
-    if (!task.isForceCookie) {
+    if (!task.isBatch) {
       toast(`${task.fileName} 下载完成!`, 'short');
     }
   } finally {
@@ -301,9 +224,8 @@ const handleMetadata = async (task: DownloadTask, filePath: string) => {
         }, true);
       });
       updateMetadataStatus(task, 'tags', 'success');
-    } catch (error) {
+    } catch {
       updateMetadataStatus(task, 'tags', 'fail');
-      throw error;
     }
   }
 
@@ -313,7 +235,7 @@ const handleMetadata = async (task: DownloadTask, filePath: string) => {
       await retryDownloadOption('封面写入', async () => {
         let picPath = '';
         try {
-          const picUrl = await getPicUrl({ musicInfo: task.musicInfo });
+          const picUrl = await getPicPath({ musicInfo: task.musicInfo });
           if (!picUrl) throw new Error('未获取到封面地址');
           const extension = getFileExtensionFromUrl(picUrl);
           picPath = `${RNFetchBlob.fs.dirs.CacheDir}/lx_download_cover_${task.id}.${extension}`;
@@ -329,9 +251,8 @@ const handleMetadata = async (task: DownloadTask, filePath: string) => {
         }
       });
       updateMetadataStatus(task, 'cover', 'success');
-    } catch (error) {
+    } catch {
       updateMetadataStatus(task, 'cover', 'fail');
-      throw error;
     }
   }
 
@@ -340,7 +261,7 @@ const handleMetadata = async (task: DownloadTask, filePath: string) => {
     try {
       await retryDownloadOption('歌词写入', async () => {
         const lyrics = await getLyricInfo({
-          musicInfo: task.musicInfo as LX.Music.MusicInfoOnline,
+          musicInfo: task.musicInfo,
         });
         const baseFilePath = filePath.substring(0, filePath.lastIndexOf('.'));
         const romaLyric = settingState.setting['download.writeRomaLyric'] ? lyrics.rlyric : null;
@@ -355,9 +276,8 @@ const handleMetadata = async (task: DownloadTask, filePath: string) => {
         }
       });
       updateMetadataStatus(task, 'lyric', 'success');
-    } catch (error) {
+    } catch {
       updateMetadataStatus(task, 'lyric', 'fail');
-      throw error;
     }
   }
 };
@@ -395,11 +315,12 @@ export const retryMetadata = async (taskId: string) => {
   // 重试写入封面
   if (metadataStatus.cover === 'fail' && settingState.setting['download.writePicture']) {
     try {
-      const picUrl = await getPicUrl({ musicInfo: task.musicInfo as LX.Music.MusicInfoOnline });
+      const picUrl = await getPicPath({ musicInfo: task.musicInfo });
+      if (!picUrl) throw new Error('未获取到封面地址');
       const extension = getFileExtensionFromUrl(picUrl);
       const picPath = `${RNFetchBlob.fs.dirs.CacheDir}/lx_temp_pic_${task.id}.${extension}`;
 
-      await RNFetchBlob.config({ path: picPath }).fetch('GET', picUrl);
+      await RNFetchBlob.config({ path: picPath }).fetch('GET', picUrl, task.musicInfo.source === 'bili' ? BILI_MEDIA_HEADERS : undefined);
       await writePic(filePath, picPath);
       await unlink(picPath);
       metadataStatus.cover = 'success';
@@ -412,18 +333,14 @@ export const retryMetadata = async (taskId: string) => {
   // 重试写入歌词
   if (metadataStatus.lyric === 'fail' && (settingState.setting['download.writeLyric'] || settingState.setting['download.writeEmbedLyric'])) {
     try {
-      const lyrics = await getLyricInfo({ musicInfo: task.musicInfo as LX.Music.MusicInfoOnline });
+      const lyrics = await getLyricInfo({ musicInfo: task.musicInfo });
       const baseFilePath = filePath.substring(0, filePath.lastIndexOf('.'));
       const romaLyric = settingState.setting['download.writeRomaLyric'] ? lyrics.rlyric : null;
 
-      if (settingState.setting['download.writeEmbedLyric']) {
-        const embedLyricContent = mergeLyrics(lyrics.lyric, lyrics.tlyric, romaLyric);
-        if (embedLyricContent) await writeLyric(filePath, embedLyricContent);
-      }
-      if (settingState.setting['download.writeLyric']) {
-        const finalLyricContent = mergeLyrics(lyrics.lyric, lyrics.tlyric, romaLyric);
-        if (finalLyricContent) await writeFile(`${baseFilePath}.lrc`, finalLyricContent);
-      }
+      const lyricContent = mergeLyrics(lyrics.lyric, lyrics.tlyric, romaLyric);
+      if (!lyricContent) throw new Error('未获取到可写入的歌词');
+      if (settingState.setting['download.writeEmbedLyric']) await writeLyric(filePath, lyricContent);
+      if (settingState.setting['download.writeLyric']) await writeFile(`${baseFilePath}.lrc`, lyricContent);
       metadataStatus.lyric = 'success';
     } catch (e: any) {
       console.error(`[Retry Metadata] Write Lyric Error for ${task.musicInfo.name}:`, e.message);
@@ -453,8 +370,6 @@ export const retryTask = (taskId: string) => {
         errorMsg: '',
         progress: { percent: 0, speed: '', downloaded: 0, total: 0 },
         metadataStatus: { cover: 'pending', lyric: 'pending', tags: 'pending' },
-        remotePath: undefined,
-        remoteUrl: undefined,
       });
       if (!taskQueue.some(item => item.id === task.id)) taskQueue.push(task);
       processQueue();
@@ -491,12 +406,31 @@ export const resumeTask = async (taskId: string) => {
   processQueue();
 };
 
+const isOnDevice = (musicInfo: LX.Music.MusicInfo) =>
+  musicInfo.source === 'local';
+
+const getDownloadQuality = (musicInfo: LX.Music.MusicInfo, preferred: LX.Quality) => {
+  // 网易云列表可能只有部分音质，取址时再获取详情。B 站直接提供原文件。
+  if (musicInfo.source === 'local' || musicInfo.source === 'bili') return '128k';
+  if (musicInfo.source === 'wy' && !musicInfo.meta._full) return preferred;
+  const available = musicInfo.meta._qualitys;
+  if (!available || !Object.keys(available).length) return preferred;
+  const quality = getPlayQuality(preferred, musicInfo);
+  if (available[quality]) return quality;
+  // GitCode 等单一音质的曲目可能只有比首选音质更高的版本。
+  return [...QUALITY_RANK].reverse().find(item => available[item]) ?? preferred;
+};
+
 export const addTask = (
   musicInfo: LX.Music.MusicInfo,
-  quality: LX.Quality,
-  isForceCookie: boolean = false,
-  target: DownloadTarget = 'local'
+  preferredQuality: LX.Quality,
+  isBatch: boolean = false
 ) => {
+  if (isOnDevice(musicInfo)) {
+    toast('该歌曲已在本地');
+    return;
+  }
+  const quality = getDownloadQuality(musicInfo, preferredQuality);
   const extension = getFileExtension(quality);
 
   let finalSingerString = musicInfo.singer;
@@ -508,13 +442,20 @@ export const addTask = (
     .replace('歌名', musicInfo.name)
     .replace('歌手', finalSingerString);
   fileName = filterFileName(fileName);
-  const id = toMD5(`${musicInfo.id}-${quality}-${target}`);
-  const downloadDir = target === 'onedrive'
-    ? RNFetchBlob.fs.dirs.CacheDir
-    : settingState.setting['download.path'] || (RNFetchBlob.fs.dirs.MusicDir + '/Milky Music');
-  const filePath = target === 'onedrive'
-    ? `${downloadDir}/lx_onedrive_${id}.${extension}`
-    : `${downloadDir}/${fileName}.${extension}`;
+  const id = toMD5(`${musicInfo.id}-${quality}-local`);
+  if (downloadState.tasks.some(t => t.id === id)) {
+    toast('任务已存在');
+    return;
+  }
+
+  // 不同平台可能有同名同歌手的版本，避免音频和同名歌词相互覆盖。
+  const usedNames = new Set(downloadState.tasks
+    .filter(t => t.musicInfo.id !== musicInfo.id && !t.isRemoteSynced)
+    .map(t => t.fileName));
+  const baseName = fileName;
+  for (let n = 2; usedNames.has(fileName); n++) fileName = `${baseName} (${n})`;
+  const downloadDir = settingState.setting['download.path'] || (RNFetchBlob.fs.dirs.MusicDir + '/Milky Music');
+  const filePath = `${downloadDir}/${fileName}.${extension}`;
 
   const task: DownloadTask = {
     id,
@@ -523,17 +464,11 @@ export const addTask = (
     status: 'waiting',
     filePath,
     fileName,
-    target,
     progress: { percent: 0, speed: '', downloaded: 0, total: 0 },
     metadataStatus: { cover: 'pending', lyric: 'pending', tags: 'pending' },
     createdAt: Date.now(),
-    isForceCookie,
+    isBatch,
   };
-
-  if (downloadState.tasks.some(t => t.id === task.id)) {
-    toast('任务已存在');
-    return;
-  }
 
   downloadActions.addTask(task);
   taskQueue.push(task);
@@ -568,33 +503,19 @@ export const removeTask = (id: string) => {
 };
 
 
-/**
- * 批量下载任务 - 使用网易云源和Cookie，并间隔添加
- * @param musicInfos 选中的歌曲列表
- */
 export const batchDownload = async (
   musicInfos: LX.Music.MusicInfo[],
-  quality: LX.Quality,
-  target: DownloadTarget = 'local'
+  quality: LX.Quality
 ) => {
-  const cookie = settingState.setting['common.wy_cookie'];
-  if (!cookie) {
-    toast('请先在设置中配置网易云 Cookie');
+  const songs = musicInfos.filter(song => !isOnDevice(song));
+  if (!songs.length) {
+    toast(musicInfos.length ? '所选歌曲均已在本地' : '请先选择歌曲');
     return;
   }
 
-  const wyMusicInfos = musicInfos.filter(m => m.source === 'wy');
-  if (musicInfos.length > wyMusicInfos.length) {
-    toast('已自动过滤非网易云音源的歌曲');
-  }
-  if (!wyMusicInfos.length) {
-    toast('未选择任何网易云音源的歌曲');
-    return;
-  }
-
-  toast(`准备添加 ${wyMusicInfos.length} 首歌曲到下载队列...`);
-  for (const musicInfo of wyMusicInfos) {
-    addTask(musicInfo, quality, true, target);
+  toast(`准备添加 ${songs.length} 首歌曲到下载队列...`);
+  for (const musicInfo of songs) {
+    addTask(musicInfo, quality, true);
     await new Promise(resolve => setTimeout(resolve, 1000));
   }
 };

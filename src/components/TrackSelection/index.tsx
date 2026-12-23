@@ -1,7 +1,6 @@
+import { MenuHeader, MenuRow, MenuStage, MenuSurface, menuScrim, menuStyles } from '@/components/common/MenuSurface'
 import { createContext, useContext, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
-import { BackHandler, Keyboard, Modal, Pressable, StyleSheet, View } from 'react-native'
-import Text from '@/components/common/Text'
-import GlassSurface from '@/components/spotify/GlassSurface'
+import { BackHandler, Keyboard, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import { createSelectionStore, type Options, type Selection } from './store'
 import { useTheme } from '@/store/theme/hook'
 import { getSP } from '@/theme/spotify/tokens'
@@ -31,8 +30,6 @@ export function TrackSelectionProvider({ children }: { children: ReactNode }) {
   const downloadRef = useRef<BatchDownloadModalType>(null)
   const actionSelection = useRef<Selection | null>(null)
   const busy = useRef(false)
-  const theme = useTheme()
-  const sp = getSP(theme.isDark)
   const clear = useCallback((owner?: symbol) => {
     if (owner && store.get()?.owner !== owner) return
     store.clear(owner)
@@ -102,18 +99,22 @@ export function TrackSelectionProvider({ children }: { children: ReactNode }) {
         {children}
         {!anchors.length && selection && <View pointerEvents="box-none" style={styles.fallback}><SelectionButton /></View>}
       </View>
-      <Modal visible={menu && !!selection} transparent animationType="fade" onRequestClose={() => setMenu(false)}>
-        <View style={styles.modal}>
-          <Pressable style={StyleSheet.absoluteFill} onPress={() => setMenu(false)} accessibilityLabel="关闭多选菜单" />
-          <View style={[styles.menu, { borderRadius: sp.radius.card, backgroundColor: theme.isDark ? '#202020' : '#FAFAFA' }]}><GlassSurface pointerEvents="none" style={StyleSheet.absoluteFill} borderRadius={sp.radius.card} glassAmount={0.5} forceFallback />
-            <Text style={styles.count}>已选择 {selection?.songs.length ?? 0} 首</Text>
-            {['稍后播放', '添加到...', '移出歌单/收藏', '下载', '取消'].map(action => (
-              <Pressable key={action} style={styles.action} onPress={() => { void run(action) }} accessibilityRole="button">
-                <Text size={16} color={sp.colors.text}>{action}</Text>
-              </Pressable>
-            ))}
-          </View>
-        </View>
+      <Modal visible={menu && !!selection} transparent statusBarTranslucent animationType="fade" onRequestClose={() => setMenu(false)}>
+        <Pressable style={[StyleSheet.absoluteFill, { backgroundColor: menuScrim }]} onPress={() => setMenu(false)} accessibilityLabel="关闭多选菜单" />
+        <MenuStage>
+          <MenuSurface>
+            <MenuHeader title={`已选择 ${selection?.songs.length ?? 0} 首`} close={() => setMenu(false)} />
+            <ScrollView contentContainerStyle={menuStyles.list}>
+              <MenuRow action="playLater" label="稍后播放" onPress={() => { void run('稍后播放') }} />
+              <MenuRow action="add" label="添加到歌单" onPress={() => { void run('添加到...') }} />
+              {selection?.listId !== LIST_IDS.DOWNLOAD && <>
+                <MenuRow action="download" label="下载" onPress={() => { void run('下载') }} />
+                <MenuRow action="remove" label="移出歌单或收藏" onPress={() => { void run('移出歌单/收藏') }} />
+              </>}
+              <MenuRow action="close" label="取消多选" onPress={() => { void run('取消') }} />
+            </ScrollView>
+          </MenuSurface>
+        </MenuStage>
       </Modal>
       <MusicMultiAddModal ref={addRef} onAdded={finish} />
       <BatchDownloadModal ref={downloadRef} onConfirm={finish} />
@@ -193,8 +194,4 @@ const styles = StyleSheet.create({
   buttonRow: { height: 56, alignItems: 'center', justifyContent: 'flex-start' },
   button: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', elevation: 6, borderWidth: 1 },
   checkmark: { width: 12, height: 22, borderRightWidth: 3, borderBottomWidth: 3, transform: [{ rotate: '45deg' }], marginTop: -5 },
-  modal: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24, backgroundColor: '#00000033' },
-  menu: { width: 260, maxWidth: '100%', borderRadius: 18, paddingVertical: 8, elevation: 12, overflow: 'hidden' },
-  count: { paddingHorizontal: 20, paddingVertical: 10, opacity: 0.6 },
-  action: { minHeight: 48, justifyContent: 'center', paddingHorizontal: 20 },
 })

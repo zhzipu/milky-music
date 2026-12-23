@@ -1,3 +1,4 @@
+import { MenuSurface, MenuHeader, menuStyles, menuScrim, useMenuColors } from '@/components/common/MenuSurface'
 import { memo, useCallback } from 'react'
 import {
   ActivityIndicator,
@@ -91,6 +92,7 @@ export default ({
       ? `已全选 ${songs.length} 首${shortBy || ' · 取消勾选即不同步'}`
       : `已选 ${picked.size} / ${songs.length} 首${shortBy}`
 
+  const colors = useMenuColors()
   return (
     <Modal
       visible={visible}
@@ -101,21 +103,9 @@ export default ({
       onRequestClose={onCancel}
     >
       <View style={styles.mask}>
-        <View style={[styles.sheet, { backgroundColor: theme['c-content-background'] }]}>
-          <View style={styles.header}>
-            <View style={styles.headerText}>
-              <Text size={14} color={theme['c-primary-font']} numberOfLines={1}>
-                {title ? `「${title}」要同步的歌` : '选择要同步的歌曲'}
-              </Text>
-              <Text size={10} color={theme['c-font-label']} style={styles.headerHint}>
-                {headerHint}
-              </Text>
-            </View>
-            <TouchableOpacity activeOpacity={0.6} onPress={onCancel} style={styles.closeBtn}>
-              <Text size={12} color={theme['c-font-label']}>关闭</Text>
-            </TouchableOpacity>
-          </View>
-
+        <MenuSurface>
+          <MenuHeader title={title ? `「${title}」要同步的歌` : '选择要同步的歌曲'} close={onCancel} />
+          <Text size={13} color={colors.textSecondary} style={{ marginHorizontal: 20, marginBottom: 12 }}>{headerHint}</Text>
           <View style={styles.toolRow}>
             <TouchableOpacity
               activeOpacity={0.6}
@@ -165,11 +155,11 @@ export default ({
                 />
               )}
 
-          <View style={[styles.footer, { borderTopColor: theme['c-border-background'] }]}>
+          <View style={menuStyles.footer}>
             <TouchableOpacity
               activeOpacity={0.6}
               onPress={onCancel}
-              style={[styles.footerBtn, { borderColor: theme['c-border-background'] }]}
+              style={[menuStyles.button, { backgroundColor: colors.inset }]}
             >
               <Text size={12} color={theme['c-primary-font']}>取消</Text>
             </TouchableOpacity>
@@ -178,15 +168,14 @@ export default ({
               onPress={onConfirm}
               disabled={loading || picked.size === 0}
               style={[
-                styles.footerBtn,
-                styles.footerPrimary,
-                { backgroundColor: theme['c-button-background'], opacity: loading || picked.size === 0 ? 0.5 : 1 },
+                menuStyles.button,
+                { backgroundColor: colors.text, opacity: loading || picked.size === 0 ? 0.5 : 1 },
               ]}
             >
-              <Text size={12} color={theme['c-button-font']}>保存（{picked.size}）</Text>
+              <Text size={15} color={colors.paper}>保存（{picked.size}）</Text>
             </TouchableOpacity>
           </View>
-        </View>
+        </MenuSurface>
       </View>
     </Modal>
   )
@@ -195,31 +184,10 @@ export default ({
 const styles = createStyle({
   mask: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.55)',
+    backgroundColor: menuScrim,
+    alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 16,
-  },
-  sheet: {
-    maxHeight: '82%',
-    borderRadius: 10,
-    overflow: 'hidden',
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 14,
-    paddingTop: 12,
-    paddingBottom: 6,
-  },
-  headerText: {
-    flex: 1,
-  },
-  headerHint: {
-    marginTop: 3,
-  },
-  closeBtn: {
-    paddingHorizontal: 6,
-    paddingVertical: 4,
   },
   toolRow: {
     flexDirection: 'row',
@@ -229,7 +197,7 @@ const styles = createStyle({
   },
   toolBtn: {
     borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: 6,
+    borderRadius: 16,
     paddingHorizontal: 10,
     paddingVertical: 4,
     marginRight: 8,
@@ -254,22 +222,5 @@ const styles = createStyle({
   },
   loadingText: {
     marginTop: 10,
-  },
-  footer: {
-    flexDirection: 'row',
-    borderTopWidth: StyleSheet.hairlineWidth,
-    padding: 10,
-  },
-  footerBtn: {
-    flex: 1,
-    height: 38,
-    borderRadius: 6,
-    borderWidth: StyleSheet.hairlineWidth,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  footerPrimary: {
-    marginLeft: 10,
-    borderWidth: 0,
   },
 })

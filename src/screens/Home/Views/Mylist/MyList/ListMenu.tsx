@@ -141,7 +141,7 @@ export default forwardRef<ListMenuType, ListMenuProps>(
     }
 
     return visible ? (
-      <Menu ref={menuRef} menus={menus} onPress={handleMenuPress} width={menuItemWidth} />
+      <Menu ref={menuRef} title={selectInfoRef.current.listInfo?.name} menus={menus} onPress={handleMenuPress} width={menuItemWidth} />
     ) : null
   }
 )

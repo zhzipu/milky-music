@@ -11,7 +11,6 @@ import commonState from '@/store/common/state'
 import CommentBtn from './CommentBtn'
 import SettingPopup, { type SettingPopupType } from '../../components/SettingPopup'
 import DesktopLyricBtn from './DesktopLyricBtn'
-import { isOneDriveMusicInfo } from '@/core/oneDrive/utils'
 
 export const HEADER_HEIGHT = scaleSizeH(_HEADER_HEIGHT)
 
@@ -98,7 +97,6 @@ const Title = () => {
 export default memo(() => {
   const popupRef = useRef<SettingPopupType>(null)
   const playMusicInfo = usePlayMusicInfo()
-  const isOneDrive = isOneDriveMusicInfo(playMusicInfo.musicInfo)
   const back = () => {
     void pop(commonState.componentIds[commonState.componentIds.length - 1]?.id!)
   }
@@ -111,10 +109,10 @@ export default memo(() => {
         <GlassIconButton glassTarget="header" icon="chevron-left" size={18} circleSize={32} hitSize={HEADER_HEIGHT} onPress={back} accessibilityLabel="返回" />
         <Title />
         <DesktopLyricBtn />
-        {isOneDrive ? null : <CommentBtn />}
+        {playMusicInfo.musicInfo && <CommentBtn />}
         <GlassIconButton glassTarget="header" icon="dots-vertical" size={18} circleSize={32} hitSize={HEADER_HEIGHT} onPress={showSetting} accessibilityLabel="更多" />
       </View>
-      <SettingPopup ref={popupRef} position="left" direction="horizontal" />
+      <SettingPopup ref={popupRef} direction="horizontal" />
     </View>
   )
 })

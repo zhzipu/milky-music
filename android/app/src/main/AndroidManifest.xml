@@ -11,8 +11,10 @@
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
-    <!-- 听歌识曲：采集麦克风音频 -->
+    <!-- 听歌识曲：麦克风或经用户授权的媒体播放音频 -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
     <!-- LXXWear 配对：扫手表上的二维码 -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
@@ -27,6 +29,11 @@
       android:allowBackup="false"
       android:theme="@style/AppTheme"
       tools:targetApi="n">
+      <service
+        android:name=".recorder.PlaybackRecognitionService"
+        android:exported="false"
+        android:foregroundServiceType="mediaProjection"
+        android:stopWithTask="true" />
       <activity
         android:name=".MainActivity"
         android:configChanges="keyboard|keyboardHidden|orientation|screenLayout|screenSize|smallestScreenSize|uiMode"

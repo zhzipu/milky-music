@@ -77,18 +77,19 @@ export interface CaptureResult {
   stats: CaptureStats
 }
 
-export const ensureRecordPermission = async (): Promise<void> => {
+export const ensureRecordPermission = async (playback = false): Promise<void> => {
   if (Platform.OS !== 'android') return
   const permission = PermissionsAndroid.PERMISSIONS.RECORD_AUDIO
   const granted = await PermissionsAndroid.check(permission)
   if (granted) return
   const result = await PermissionsAndroid.request(permission, {
     title: '听歌识曲',
-    message: '需要麦克风权限才能识别周围的音乐',
+    message: playback ? '安卓采集系统声音也需要录音权限。悬浮识曲只采集播放音频，不使用麦克风。' : '需要麦克风权限才能识别周围的音乐',
     buttonPositive: '允许',
     buttonNegative: '取消',
   })
   if (result !== PermissionsAndroid.RESULTS.GRANTED) {
+    if (playback) throw new CapturePermissionError('请在系统设置中允许录音，才能采集系统声音')
     throw new CapturePermissionError(
       result === PermissionsAndroid.RESULTS.NEVER_ASK_AGAIN
         ? '麦克风权限已被拒绝，请到系统设置里为应用开启录音权限'

@@ -1,9 +1,8 @@
 import { View } from 'react-native'
 import Button from '@/components/common/Button'
 import Text from '@/components/common/Text'
-import { BorderWidths } from '@/theme'
 import { createStyle } from '@/utils/tools'
-import { useTheme } from '@/store/theme/hook'
+import { useMenuColors } from '@/components/common/MenuSurface'
 
 export default ({
   listInfo,
@@ -14,7 +13,7 @@ export default ({
   onPress: (listInfo: LX.List.MyListInfo) => void
   width: number
 }) => {
-  const theme = useTheme()
+  const colors = useMenuColors()
 
   const handlePress = () => {
     onPress(listInfo)
@@ -25,12 +24,11 @@ export default ({
       <Button
         style={{
           ...styles.button,
-          backgroundColor: theme['c-button-background'],
-          borderColor: theme['c-primary-light-200-alpha-700'],
+          backgroundColor: colors.inset,
         }}
         onPress={handlePress}
       >
-        <Text numberOfLines={1} size={14} color={theme['c-button-font']}>
+        <Text numberOfLines={1} size={14} color={colors.text}>
           {listInfo.name}
         </Text>
       </Button>
@@ -44,15 +42,14 @@ export const styles = createStyle({
     paddingRight: 13,
   },
   button: {
-    height: 36,
+    minHeight: 46,
     paddingLeft: 10,
     paddingRight: 10,
-    marginRight: 10,
     marginBottom: 10,
-    borderRadius: 4,
+    borderRadius: 14,
     width: '100%',
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: BorderWidths.normal1,
+    borderWidth: 0,
   },
 })

@@ -13,6 +13,7 @@ const lrcTools = {
   lrc: null as Lyric | null,
   currentLineData: { line: 0, text: '' },
   currentLines: [] as Lines,
+  revision: 0,
   playHooks: [] as PlayHook[],
   setLyricHooks: [] as SetLyricHook[],
   isPlay: false,
@@ -60,15 +61,13 @@ const lrcTools = {
     lrc.isPlay = wasPlaying
   },
   onPlay(line: number, text: string) {
-    this.currentLineData.line = line
-    // console.log(line)
-    this.currentLineData.text = text
+    this.currentLineData = { line, text }
     for (const hook of this.playHooks) hook(line, text)
   },
   onSetLyric(lines: Lines) {
+    this.revision++
     this.currentLines = lines
-    this.currentLineData.line = 0
-    this.currentLineData.text = ''
+    this.currentLineData = { line: 0, text: '' }
     for (const hook of this.playHooks) hook(-1, '')
     for (const hook of this.setLyricHooks) hook(lines)
   },
@@ -180,18 +179,18 @@ export const useLrcPlay = (autoUpdate = true) => {
   return lrcInfo
 }
 
-// on lyric set hook
-export const useLrcSet = () => {
-  const [lines, setLines] = useState<Lines>(lrcTools.currentLines)
+// 列表与版本号同时更新。即使新旧歌词行数、首句相同，也需要丢弃旧的行高和视图缓存。
+export const useLyricSheet = () => {
+  const [sheet, setSheet] = useState(() => ({ lines: lrcTools.currentLines, revision: lrcTools.revision }))
   useEffect(() => {
-    const callback = (lines: Lines) => {
-      setLines(lines)
+    const callback: SetLyricHook = lines => {
+      const revision = lrcTools.revision
+      setSheet(previous => previous.revision === revision ? previous : { lines, revision })
     }
     lrcTools.addSetLyricHook(callback)
-    return () => {
-      lrcTools.removeSetLyricHook(callback)
-    }
+    return () => lrcTools.removeSetLyricHook(callback)
   }, [])
-
-  return lines
+  return sheet
 }
+
+export const useLrcSet = () => useLyricSheet().lines

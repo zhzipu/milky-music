@@ -15,7 +15,6 @@ import MusicDownloadModal, { type MusicDownloadModalType } from '@/screens/Home/
 import settingState from '@/store/setting/state'
 import {getMvUrl} from "@/utils/musicSdk/wy/mv.js";
 import SimilarSongsModal, { type SimilarSongsModalType } from '@/components/SimilarSongsModal'
-import { isOneDriveMusicInfo } from '@/core/oneDrive/utils'
 import { usePlayMusicInfo } from '@/store/player/hook'
 
 
@@ -26,7 +25,6 @@ export default memo(({ componentId }: { componentId: string }) => {
   const musicDownloadModalRef = useRef<MusicDownloadModalType>(null);
   const similarSongsModalRef = useRef<SimilarSongsModalType>(null);
   const playMusicInfo = usePlayMusicInfo();
-  const isOneDrive = isOneDriveMusicInfo(playMusicInfo.musicInfo);
 
   // 监听歌曲变化，以便在菜单打开时能重新渲染以获取最新的“喜欢”状态
   useEffect(() => {
@@ -122,7 +120,7 @@ export default memo(({ componentId }: { componentId: string }) => {
         <DesktopLyricBtn />
         <MusicAddBtn />
         {/* 播放模式按钮已移到信息区右侧（Player/index.tsx 的 PlayerInfo），避免同页重复出现 */}
-        {isOneDrive ? null : <CommentBtn />}
+        {playMusicInfo.musicInfo && <CommentBtn />}
         <Btn icon="dots-vertical" onPress={handleShowMenu} ref={moreBtnRef} />
       </View>
 

@@ -2,54 +2,9 @@ import { forwardRef, useImperativeHandle, useRef } from 'react'
 import { View, ScrollView } from 'react-native'
 import Dialog, { type DialogType } from './Dialog'
 import Button from './Button'
-import { createStyle } from '@/utils/tools'
+import { menuStyles, useMenuColors } from './MenuSurface'
 import { useI18n } from '@/lang/index'
-import { useTheme } from '@/store/theme/hook'
 import Text from './Text'
-
-const styles = createStyle({
-  main: {
-    // flexGrow: 0,
-    flexShrink: 1,
-    marginTop: 15,
-    marginLeft: 5,
-    marginRight: 5,
-    marginBottom: 25,
-  },
-  content: {
-    flexGrow: 0,
-    paddingLeft: 10,
-    paddingRight: 10,
-  },
-  btns: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    paddingBottom: 15,
-    // paddingRight: 15,
-  },
-  btnsDirection: {
-    paddingLeft: 15,
-  },
-  btnsReversedDirection: {
-    paddingLeft: 15,
-    flexDirection: 'row-reverse',
-  },
-  btn: {
-    flex: 1,
-    paddingTop: 9,
-    paddingBottom: 9,
-    paddingLeft: 10,
-    paddingRight: 10,
-    alignItems: 'center',
-    borderRadius: 4,
-  },
-  btnDirection: {
-    marginRight: 15,
-  },
-  btnReversedDirection: {
-    marginLeft: 15,
-  },
-})
 
 export interface ConfirmAlertProps {
   onCancel?: () => void
@@ -92,7 +47,7 @@ export default forwardRef<ConfirmAlertType, ConfirmAlertProps>(
     }: ConfirmAlertProps,
     ref
   ) => {
-    const theme = useTheme()
+    const colors = useMenuColors()
     const t = useI18n()
 
     const dialogRef = useRef<DialogType>(null)
@@ -117,40 +72,20 @@ export default forwardRef<ConfirmAlertType, ConfirmAlertProps>(
         title={title}
         ref={dialogRef}
       >
-        <View style={styles.main}>
-          <ScrollView style={styles.content} keyboardShouldPersistTaps={'always'}>
-            {children ?? <Text>{text}</Text>}
-          </ScrollView>
-        </View>
-        <View
-          style={{
-            ...styles.btns,
-            ...(reverseBtn ? styles.btnsReversedDirection : styles.btnsDirection),
-          }}
-        >
-          <Button
-            style={{
-              ...styles.btn,
-              ...(reverseBtn ? styles.btnReversedDirection : styles.btnDirection),
-              backgroundColor: theme['c-button-background'],
-            }}
-            onPress={handleCancel}
-          >
-            <Text color={theme['c-button-font']}>{cancelText || t('cancel')}</Text>
+        <ScrollView style={{ flexGrow: 0 }} contentContainerStyle={{ paddingHorizontal: 18, paddingTop: 4, paddingBottom: 10 }}
+          keyboardShouldPersistTaps="always">
+          {children ?? <Text size={16} color={colors.text}>{text}</Text>}
+        </ScrollView>
+        <View style={[menuStyles.footer, reverseBtn && { flexDirection: 'row-reverse' }]}>
+          <Button accessibilityRole="button" style={[menuStyles.button, { backgroundColor: colors.inset }]} onPress={handleCancel}>
+            <Text style={{ fontWeight: '600' }} color={colors.text}>{cancelText || t('cancel')}</Text>
           </Button>
-          {showConfirm ? (
-            <Button
-              style={{
-                ...styles.btn,
-                ...(reverseBtn ? styles.btnReversedDirection : styles.btnDirection),
-                backgroundColor: theme['c-button-background'],
-              }}
-              onPress={onConfirm}
-              disabled={disabledConfirm}
-            >
-              <Text color={theme['c-button-font']}>{confirmText || t('confirm')}</Text>
+          {showConfirm && (
+            <Button accessibilityRole="button" style={[menuStyles.button, { backgroundColor: colors.text }]}
+              onPress={onConfirm} disabled={disabledConfirm}>
+              <Text style={{ fontWeight: '700' }} color={colors.paper}>{confirmText || t('confirm')}</Text>
             </Button>
-          ) : null}
+          )}
         </View>
       </Dialog>
     )

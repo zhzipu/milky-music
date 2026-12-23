@@ -49,9 +49,6 @@ export default memo(({ componentId, isHome = false, hideAudioWave = false, autoH
 
   const handleLongPress = useCallback(() => {
     longPressedRef.current = true
-    const listId = playerState.playMusicInfo.listId
-    if (!listId || listId == LIST_IDS.DOWNLOAD) return
-    global.app_event.jumpListPosition()
   }, [])
 
   const handleNavigate = () => {

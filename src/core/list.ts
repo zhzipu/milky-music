@@ -8,12 +8,12 @@ import { playList } from '@/core/player/player'
 import { clearPlayedList } from '@/core/player/playedList'
 
 /**
- * 播放一个临时的在线歌曲列表
+ * 播放临时队列，允许包含本地文件。
  * @param listId 列表的唯一标识，用于区分不同的临时列表
  * @param list 要播放的歌曲数组
  * @param index 开始播放的歌曲索引
  */
-export const playOnlineList = async (listId: string, list: LX.Music.MusicInfoOnline[], index: number, isSkipPlay: boolean = false) => {
+export const playOnlineList = async (listId: string, list: LX.Music.MusicInfo[], index: number, isSkipPlay: boolean = false) => {
   await overwriteListMusics(LIST_IDS.TEMP, [...list])
   await setTempList(listId, list) // 确保meta信息被设置
   clearPlayedList()
@@ -207,7 +207,7 @@ export const setUserList = (lists: LX.List.UserListInfo[]) => {
  * @param id
  * @param list
  */
-export const setTempList = async (id: string, list: LX.Music.MusicInfoOnline[]) => {
+export const setTempList = async (id: string, list: LX.Music.MusicInfo[]) => {
   await overwriteListMusics(LIST_IDS.TEMP, list)
   listAction.setTempListMeta({ id })
 }

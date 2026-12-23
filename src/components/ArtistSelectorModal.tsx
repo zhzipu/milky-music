@@ -1,8 +1,7 @@
 import { forwardRef, useImperativeHandle, useRef, useState } from 'react'
-import { View, TouchableOpacity, ScrollView } from 'react-native'
+import { ScrollView } from 'react-native'
 import Dialog, { type DialogType } from '@/components/common/Dialog'
-import Text from '@/components/common/Text'
-import { createStyle } from '@/utils/tools'
+import { MenuRow, menuStyles } from '@/components/common/MenuSurface'
 
 export interface Artist {
   id: string | number;
@@ -38,22 +37,11 @@ export default forwardRef<ArtistSelectorModalType, {}>((props, ref) => {
 
   return visible ? (
     <Dialog ref={dialogRef} title="选择艺人">
-      <ScrollView>
+      <ScrollView contentContainerStyle={menuStyles.list}>
         {artists.map(artist => (
-          <TouchableOpacity key={artist.id} style={styles.item} onPress={() => handleSelect(artist)}>
-            <Text>{artist.name}</Text>
-          </TouchableOpacity>
+          <MenuRow action="artistDetail" label={artist.name} key={artist.id} onPress={() => handleSelect(artist)} />
         ))}
       </ScrollView>
     </Dialog>
   ) : null
-})
-
-const styles = createStyle({
-  item: {
-    paddingVertical: 15,
-    paddingHorizontal: 20,
-    borderBottomWidth: 1,
-    borderBottomColor: 'rgba(0,0,0,0.05)',
-  },
 })

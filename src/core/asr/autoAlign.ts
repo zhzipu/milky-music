@@ -1,13 +1,11 @@
 /**
- * 「自动识别」：长按歌词 → 云端 Qwen-Audio-3.1-ASR-Flash 听一遍整首歌 → 把当前歌词文本对齐出时间轴。
+ * 「自动识别」：长按歌词 → 云端 Qwen-Audio-3.1-ASR-Flash 听一遍整首歌 → 生成整首歌词和时间轴。
  *
  * 任务做成模块级单例而不是组件内的状态，是因为一次识别要下载音频 + 上传识别，
  * 用户很可能中途关掉面板去干别的：关面板不取消任务，完成时直接落盘 + toast。
  * 再打开面板看到的是实时状态，而不是又从头开始。
  *
- * 精度：云端给的是模型原生词级时间戳（不是 whisper 那种 DTW 估算），
- * 有参考歌词时文字 100% 正确，时间轴由 `alignByWordAxis` 逐行定位。
- * 无参考歌词时直接用识别文本成行，会有同音字错误。
+ * 仅当整首文字一致时沿用参考歌词的分行和译文，避免旧歌词混进识别结果。
  */
 import playerState from '@/store/player/state'
 import settingState from '@/store/setting/state'
@@ -24,7 +22,7 @@ import { log } from '@/utils/log'
 import { setLyric as rebuildPlayerLyric } from '@/core/lyric'
 import { getCurrentLines } from '@/plugins/lyric'
 import { isConfigured, MAX_AUDIO_SECONDS, transcribeByQwen, type AsrResult } from './index'
-import { alignByWordAxis, isRefUsable, retimeAuxLyric, type AlignReport } from './align'
+import { alignByWordAxis, alignLyric, isRefUsable, norm, parseRefLyric, retimeAuxLyric, type AlignReport } from './align'
 import { hasTranslateKey, isChineseLyric, translateLyricToChinese } from './translate'
 import { releaseAudio, resolveAudio, type AudioSource } from './audio'
 
@@ -141,39 +139,32 @@ const shouldTranslate = (lrc: string): boolean => {
   return true
 }
 
-/** 从 lrc 里取出纯文本行，用于核对解析器里装的是不是这一份 */
-const lrcTextsOf = (lrc: string): string[] =>
-  lrc
-    .split('\n')
-    .map((line) => line.replace(/^\[[^\]]*\]/, '').trim())
-    .filter(Boolean)
-
-/**
- * 新歌词是否真的进了播放器的解析器。
- *
- * 不用「行数严格相等」当唯一判据：解析器会把同一时间戳的多行并成一行
- * （文本进 extendedLyrics），行数可能少一两行。首尾两行对上就算换上了。
- */
-const isApplied = (texts: string[]): boolean => {
-  const lines = getCurrentLines()
-  if (!lines.length || !texts.length) return false
-  if (lines[0].text !== texts[0]) return false
-  if (lines.length === texts.length) return true
-  return lines[lines.length - 1].text === texts[texts.length - 1]
+// 不能只看整首的命中比例。前一段文本错了而副歌正确时，全局对齐仍会输出旧的主歌。
+const recognizeFullSong = (reference: string, result: AsrResult) => {
+  const recognized = alignLyric('', result)
+  if (!reference || !recognized.texts.length) return recognized
+  const referenceText = parseRefLyric(reference).map(line => line.text).join('')
+  if (norm(referenceText) !== norm(recognized.texts.join(''))) return recognized
+  return alignByWordAxis(reference, result)
 }
 
-/**
- * 等解析器把新歌词吃下去。
- *
- * `setLyric` 是异步的（内部还要写桌面歌词），返回时解析器未必已经重建完；
- * 采样几次比盲等一会儿更稳，正常情况下第一次就能对上。
- */
-const settleLyric = async (texts: string[]) => {
-  for (let i = 0; i < 10; i++) {
-    if (isApplied(texts)) return true
-    await new Promise((resolve) => setTimeout(resolve, 60))
+// 对比每一行及其时间，包含已播放的部分。解析器会合并同一时间戳的多行。
+const isApplied = (texts: string[], times: number[]): boolean => {
+  const lines = getCurrentLines()
+  if (!lines.length) return false
+  let index = -1
+  let extra = 0
+  for (let i = 0; i < texts.length; i++) {
+    const time = Math.max(0, Math.round(times[i] * 1000))
+    if (index >= 0 && lines[index].time === time) {
+      if (lines[index].extendedLyrics[extra++] !== texts[i]) return false
+    } else {
+      extra = 0
+      const line = lines[++index]
+      if (!line || line.time !== time || line.text !== texts[i]) return false
+    }
   }
-  return isApplied(texts)
+  return index + 1 === lines.length
 }
 
 const run = async () => {
@@ -182,7 +173,7 @@ const run = async () => {
   //   playerState.playMusicInfo.musicInfo 才是音源那份完整结构，取音频要走它。
   // 之前把前者强转成 LX.Music.MusicInfo 交给 resolveAudio，`getMusicUrl` 读
   // `meta._full` 时直接炸在「准备音频」这一步。
-  const musicInfo = playerState.musicInfo
+  const musicInfo = { ...playerState.musicInfo }
   if (!musicInfo.id || !musicInfo.name) {
     fail('当前没有正在播放的歌曲')
     return
@@ -275,7 +266,7 @@ const run = async () => {
     // 4) 对齐
     emit({ stage: 'align', ratio: null, detail: '' })
     // 词级时间戳直接摊成字符轴再逐行定位，不依赖云端 VAD 的断句
-    const { lrc, report, times, fromAsr } = alignByWordAxis(refLyric, result)
+    const { lrc, report, times, texts, fromAsr } = recognizeFullSong(refLyric, result)
     if (!lrc.trim()) {
       fail('没有识别到可用的人声，换一首试试')
       return
@@ -298,63 +289,39 @@ const run = async () => {
     //
     // 顺序很关键：setLyricOverride 会触发 lyricUpdated 重建歌词，
     // 旧的偏移/倍速必须在那之前清掉 —— 时间轴是重新算的，接着用旧值只会整体偏。
-    // 翻译按新时间轴逐行改写；行数对不上就丢弃（错位的翻译比没有更糟）。
+    // 只有整首文字一致时才沿用旧译文和音译；即使句数相同，也不能混入被替换的内容。
     // 识别结果自己翻出来的译文按同一批时间轴走，直接用它盖掉音源那份翻译。
     setLyricOffset(musicInfo.id, 0)
     setLyricSpeed(musicInfo.id, 1)
     setLyricOverride(musicInfo.id, {
       lrc,
-      tlrc: translated || retimeAuxLyric(tlrc, times),
-      rlrc: retimeAuxLyric(rlrc, times),
+      tlrc: translated || (fromAsr ? '' : retimeAuxLyric(tlrc, times)),
+      rlrc: fromAsr ? '' : retimeAuxLyric(rlrc, times),
       provider: AUTO_PROVIDER,
       source: musicInfo.name,
     })
 
-    // 再显式重建一次：`lyricUpdated` 是异步广播，识别完成的瞬间如果正好在切歌、
-    // 播放器重建歌词，这次广播会被后面那次覆盖掉，表现就是「识别完了歌词还是旧的」。
-    // 直接调一次既保证顺序，也让下面这段校验有意义。
-    await rebuildPlayerLyric().catch((err) => {
-      log.warn(`歌词重建失败: ${err?.message ?? err}`)
-    })
     if (getLyricAdjust(musicInfo.id)?.lrc !== lrc) {
-      fail('歌词已写入但没能重新加载，回到播放页重进一次试试')
+      fail('歌词未能保存，请重试')
       return
     }
-
-    // 真正判定「歌词换上了没有」要看解析器里的内容，而不是「setLyric 没抛错」。
-    // setLyric 内部是异步的，异常会被上面的 catch 吞掉；只要解析器没吃下新歌词，
-    // 界面就还是旧的。这里等一拍再核对，不对就再推一次。
-    const texts = lrcTextsOf(lrc)
-    if (!(await settleLyric(texts))) {
-      log.warn(
-        `歌词未生效: 期望 ${texts.length} 行, 解析器 ${getCurrentLines().length} 行, ` +
-          `当前曲目 ${playerState.musicInfo.id}, 写入曲目 ${musicInfo.id}, ` +
-          `首行 ${JSON.stringify(getCurrentLines()[0]?.text ?? '')}`
-      )
-      // 用户识别途中切了歌：新歌词是给原来那首歌的，当前页面自然是别的歌词，不算失败
-      if (playerState.musicInfo.id !== musicInfo.id) {
-        emit({ stage: 'done', ratio: 1, detail: '', summary: '', error: '', running: false })
-        toast('已识别并保存，回到这首歌时会用新歌词')
-        succeeded = true
-        return
-      }
-      await rebuildPlayerLyric().catch(() => {})
-      if (!(await settleLyric(texts))) {
-        fail('歌词已生成，但播放器没换上（可先切到别的歌再切回来）')
-        return
+    if (playerState.musicInfo.id === musicInfo.id) {
+      await rebuildPlayerLyric().catch(err => log.warn(`歌词重建失败: ${err?.message ?? err}`))
+      if (playerState.musicInfo.id === musicInfo.id && !isApplied(texts, times)) {
+        await rebuildPlayerLyric(true).catch(() => {})
+        if (playerState.musicInfo.id === musicInfo.id && !isApplied(texts, times)) {
+          fail('歌词已保存，但播放器未能加载完整歌词，请重新打开这首歌')
+          return
+        }
       }
     }
 
-    // 参考歌词被判定为「不是这首歌」（配错歌词）时，实际用的是识别文本，
-    // 提示语要说清楚，否则用户会以为是歌词识别错了。
     const usedRef = hasRef && !fromAsr
     const summary = `${usedRef ? summarize(report, cost, true) : summarize(report, cost, false)}${
       translated ? '，已翻译成中文' : ''
     }`
     emit({ stage: 'done', ratio: 1, detail: '', summary, error: '', running: false })
-    if (!hasRef) toast('已识别出歌词')
-    else if (fromAsr) toast('现有歌词和这首歌对不上，已改用识别出的文本')
-    else toast('歌词时间轴已生成')
+    toast(playerState.musicInfo.id === musicInfo.id ? '已更新整首歌词' : '已识别并保存，回到这首歌时会用新歌词')
     succeeded = true
   } finally {
     // 成功就删掉临时音频；失败则留着 —— 重试时不用再下一遍整首

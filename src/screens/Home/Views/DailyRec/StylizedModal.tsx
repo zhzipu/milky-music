@@ -1,3 +1,4 @@
+import { MenuSurface, MenuHeader, menuStyles, menuScrim, useMenuColors } from '@/components/common/MenuSurface'
 import { memo, useState, useEffect } from 'react'
 import { View, ScrollView, TouchableOpacity, Modal } from 'react-native'
 import Text from '@/components/common/Text'
@@ -64,6 +65,7 @@ interface StylizedModalProps {
 
 export default memo(({ visible, onClose, onConfirm }: StylizedModalProps) => {
   const theme = useTheme()
+  const colors = useMenuColors()
   const [selectedCategoryName, setSelectedCategoryName] = useState<keyof typeof CATEGORIES>('曲风')
   const [selectedTags, setSelectedTags] = useState<number[]>([])
 
@@ -130,15 +132,10 @@ export default memo(({ visible, onClose, onConfirm }: StylizedModalProps) => {
       animationType="fade"
       onRequestClose={onClose}
     >
-      <TouchableOpacity activeOpacity={1} onPress={onClose} style={[styles.overlay, { backgroundColor: 'rgba(0,0,0,0.6)' }]}>
-        <TouchableOpacity activeOpacity={1} style={[styles.container, { backgroundColor: theme['c-content-background'] }]}>
-          <View style={[styles.header, { borderBottomColor: theme['c-border-background'] }]}>
-            <Text size={18} style={{ fontWeight: 'bold', color: theme['c-font'] }}>选择风格标签</Text>
-            <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
-              <Text size={16} color={theme['c-font-label']}>✕</Text>
-            </TouchableOpacity>
-          </View>
-          
+      <View style={styles.overlay}>
+        <TouchableOpacity accessible={false} onPress={onClose} style={styles.backdrop} />
+        <MenuSurface style={{ width: '94%', height: '76%', maxWidth: 640 }}>
+          <MenuHeader title="选择风格标签" close={onClose} />
           <View style={styles.content}>
             {/* 左侧分类 */}
             <View style={[styles.categoryList, { borderRightColor: theme['c-border-background'] }]}>
@@ -204,22 +201,16 @@ export default memo(({ visible, onClose, onConfirm }: StylizedModalProps) => {
             </ScrollView>
           </View>
           
-          <View style={[styles.footer, { borderTopColor: theme['c-border-background'] }]}>
-            <TouchableOpacity style={styles.btn} onPress={onClose}>
-              <Text color={theme['c-font-label']}>取消</Text>
+          <View style={menuStyles.footer}>
+            <TouchableOpacity style={[menuStyles.button, { backgroundColor: colors.inset }]} onPress={onClose}>
+              <Text color={colors.text}>取消</Text>
             </TouchableOpacity>
-            <TouchableOpacity 
-              style={[
-                styles.btn, 
-                { backgroundColor: Object.keys(theme).includes('c-button-background') ? theme['c-button-background'] : '#f0f0f0' }
-              ]} 
-              onPress={handleConfirm}
-            >
-              <Text color={theme['c-button-font']}>确定</Text>
+            <TouchableOpacity style={[menuStyles.button, { backgroundColor: colors.text }]} onPress={handleConfirm}>
+              <Text color={colors.paper}>确定</Text>
             </TouchableOpacity>
           </View>
-        </TouchableOpacity>
-      </TouchableOpacity>
+        </MenuSurface>
+      </View>
     </Modal>
   )
 })
@@ -230,23 +221,7 @@ const styles = createStyle({
     justifyContent: 'center',
     alignItems: 'center',
   },
-  container: {
-    width: '90%',
-    height: '70%',
-    borderRadius: 8,
-    overflow: 'hidden',
-    elevation: 5,
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    padding: 15,
-    borderBottomWidth: 1,
-  },
-  closeBtn: {
-    padding: 5,
-  },
+  backdrop: { position: 'absolute', top: 0, left: 0, bottom: 0, right: 0, backgroundColor: menuScrim },
   content: {
     flex: 1,
     flexDirection: 'row',
@@ -283,17 +258,5 @@ const styles = createStyle({
     borderWidth: 1,
     marginRight: 10,
     marginBottom: 10,
-  },
-  footer: {
-    flexDirection: 'row',
-    justifyContent: 'flex-end',
-    padding: 15,
-    borderTopWidth: 1,
-  },
-  btn: {
-    paddingHorizontal: 20,
-    paddingVertical: 8,
-    borderRadius: 4,
-    marginLeft: 10,
   },
 })

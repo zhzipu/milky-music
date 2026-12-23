@@ -120,7 +120,6 @@ export const NAV_MENUS = [
   { id: 'nav_followed_artists', icon: 'svg:artist' },
   { id: 'nav_subscribed_albums', icon: 'svg:album-disc' },
   { id: 'nav_my_playlist', icon: 'album' },
-  { id: 'nav_onedrive', icon: 'svg:onedrive' },
   { id: 'nav_bilibili', icon: 'svg:bilibili' },
   { id: 'nav_lxxwear', icon: 'svg:watch' },
   // { id: 'download', icon: 'download-2' },
@@ -129,7 +128,7 @@ export const NAV_MENUS = [
 
 export type NAV_ID_Type = (typeof NAV_MENUS)[number]['id']
 
-export const MORE_MENU_OPTION_IDS: readonly NAV_ID_Type[] = ['nav_onedrive', 'nav_bilibili', 'nav_lxxwear']
+export const MORE_MENU_OPTION_IDS: readonly NAV_ID_Type[] = ['nav_bilibili', 'nav_lxxwear']
 
 export const LXM_FILE_EXT_RXP = ['json', 'lxmc', 'bin']
 export const USER_API_SOURCE_FILE_EXT_RXP = ['js']

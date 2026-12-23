@@ -157,6 +157,7 @@ const stream = async (
     xhr.onload = () => {
       drain()
       if (xhr.status >= 200 && xhr.status < 300) {
+        if (pending.trim()) handleLine(pending)
         resolve()
         return
       }
@@ -176,27 +177,73 @@ const stream = async (
   })
 }
 
-/** 上一条快照的词表是不是这一条的前缀 —— 判断「全量快照」还是「增量分句」 */
-const isPrefix = (prev: string[], next: string[]): boolean =>
-  prev.length > 0 &&
-  next.length >= prev.length &&
-  prev.every((text, i) => next[i] === text)
-
 /**
- * 把流式快照还原成「一句一段」的 segments。
- *
- * 关键事实（2026-11 实测，`qwen-audio-3.1-asr-flash` 流式）：
- * 每条 `output.sentence` 都是**从头到当前的全量快照**，不是新的一句 ——
- * `text` 是整首歌目前为止的全部文字，`words[]` 也是累积词表，
- * `begin_time` 恒为首字的时刻（30 条事件全是 1520ms）。
- *
- * 之前把每条快照当成独立句子，一首 30 行的歌就会拼出 30+29+…+1 = 465 行，
- * 每行的文字是「前面所有行 + 当前行」，时间还都挤在同一个起点附近。
- * 播放时一过歌词行就往下跳七八行，正是这个重复。
- *
- * 所以这里按前缀判断取增量：新增的词表 / 新增的文本才是当前这一段。
- * 万一服务端将来改成真正的增量返回（前缀判断不成立），就退回「一条事件一段」的老逻辑。
+ * 流式整曲快照可能回改已唱完的句子。用最后一份的文字和词表，旧快照只提供分句边界。
+ * 不同起点的同一句（例如重复副歌）是两次演唱，不能按文本去重。
  */
+const splitSnapshots = (sentences: QwenSentence[]): QwenSentence[] => {
+  const rows: QwenSentence[] = []
+  const startOf = (s: QwenSentence) => s.words?.[0]?.begin_time ?? s.begin_time
+  for (let i = 0; i < sentences.length;) {
+    const start = startOf(sentences[i])
+    let end = i + 1
+    while (end < sentences.length) {
+      const next = sentences[end]
+      const nextStart = startOf(next)
+      if (start != null && nextStart != null) {
+        if (nextStart !== start) break
+      } else {
+        const previous = sentences[end - 1].text
+        if (!previous || !next.text?.startsWith(previous)) break
+      }
+      end++
+    }
+    const latest = sentences[end - 1]
+    const words = latest.words?.filter(word => !!word.text) ?? []
+    if (end === i + 1 || !words.length) {
+      rows.push(latest)
+      i = end
+      continue
+    }
+
+    // 按末词的时间而非字数切分，可容忍前文增删词。保留原文里的标点和英文空格。
+    const full = latest.text?.trim() || words.map(w => (w.text ?? '') + (w.punctuation ?? '')).join('')
+    let from = 0
+    let cursor = 0
+    for (let j = i; j < end - 1; j++) {
+      const earlier = sentences[j].words?.filter(word => !!word.text)
+      if (!earlier?.length) continue
+      const boundary = earlier[earlier.length - 1].begin_time
+      let cut = from
+      if (boundary == null) cut = earlier.length
+      else {
+        while (cut < words.length && (words[cut].begin_time ?? Infinity) <= boundary) cut++
+      }
+      if (cut <= from || cut >= words.length) continue
+      const previous = sentences[j].text?.trim()
+      let split = previous && full.startsWith(previous) ? previous.length : -1
+      if (split <= cursor) {
+        // 从上一个边界继续匹配，避免遇到重复字时切到前一句。
+        let offset = cursor
+        for (let k = from; k <= cut; k++) {
+          const token = words[k].text
+          if (!token) { split = -1; break }
+          split = full.indexOf(token, offset)
+          if (split < 0) break
+          offset = split + token.length
+        }
+      }
+      if (split <= cursor) continue
+      rows.push({ text: full.slice(cursor, split), words: words.slice(from, cut) })
+      from = cut
+      cursor = split
+    }
+    rows.push({ text: full.slice(cursor), words: words.slice(from), end_time: latest.end_time })
+    i = end
+  }
+  return rows
+}
+
 /**
  * 词表时间体检。
  *
@@ -248,23 +295,9 @@ const sanitizeTokens = (segments: AsrSegment[]): AsrSegment[] => {
 
 const toSegments = (sentences: QwenSentence[]): AsrSegment[] => {
   const segments: AsrSegment[] = []
-  let prevWords: string[] = []
-  let prevText = ''
-
-  for (const sentence of sentences) {
-    const words = (sentence.words ?? []).filter((word) => (word.text ?? '').length > 0)
-    const wordTexts = words.map((word) => word.text ?? '')
-    const fresh = isPrefix(prevWords, wordTexts) ? words.slice(prevWords.length) : words
-
-    const fullText = (sentence.text ?? '').trim()
-    let text = fullText
-    if (prevText && fullText.startsWith(prevText)) text = fullText.slice(prevText.length).trim()
-    if (!text) {
-      text = fresh.map((word) => `${word.text ?? ''}${word.punctuation ?? ''}`).join('')
-    }
-
-    prevWords = wordTexts.length >= prevWords.length ? wordTexts : prevWords
-    if (fullText) prevText = fullText
+  for (const sentence of splitSnapshots(sentences)) {
+    const fresh = (sentence.words ?? []).filter(word => !!word.text)
+    const text = sentence.text?.trim() || fresh.map(word => (word.text ?? '') + (word.punctuation ?? '')).join('')
     if (!text) continue
 
     const tokens: AsrToken[] = fresh
@@ -317,6 +350,7 @@ export const transcribeByQwen = async (
   const sentences = Array.from(map.entries())
     .sort((a, b) => a[0] - b[0])
     .map(([, sentence]) => sentence)
+    .filter(sentence => sentence.text?.trim() || sentence.words?.some(word => word.text))
 
   if (options.dumpPath) {
     void writeFile(options.dumpPath, JSON.stringify({ endpoint: DEFAULT_ENDPOINT, sentences }))

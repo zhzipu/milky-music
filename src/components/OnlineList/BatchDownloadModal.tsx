@@ -1,10 +1,7 @@
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
-import { View } from 'react-native'
 import ConfirmAlert, { type ConfirmAlertType } from '@/components/common/ConfirmAlert'
 import Text from '@/components/common/Text'
-import CheckBox from '@/components/common/CheckBox'
-import { useSettingValue } from '@/store/setting/hook'
-import { createStyle } from '@/utils/tools'
+import { MenuRow } from '@/components/common/MenuSurface'
 import { batchDownload } from '@/core/download'
 import { getLastSelectQuality, saveLastSelectQuality } from '@/utils/data'
 
@@ -26,15 +23,12 @@ export default forwardRef<BatchDownloadModalType, { onConfirm?: () => void }>(
   ({ onConfirm }, ref) => {
     const alertRef = useRef<ConfirmAlertType>(null)
     const selectedListRef = useRef<LX.Music.MusicInfo[]>([])
-    const showOneDriveDownload = useSettingValue('menu.downloadOneDrive')
     const [visible, setVisible] = useState(false)
     const [selectedQuality, setSelectedQuality] = useState<LX.Quality>('128k')
-    const [selectedTarget, setSelectedTarget] = useState<'local' | 'onedrive'>('local')
 
     useImperativeHandle(ref, () => ({
       show(list) {
         selectedListRef.current = list
-        setSelectedTarget('local')
         void getLastSelectQuality().then(quality => {
           if (qualityList.some(item => item.id === quality)) setSelectedQuality(quality)
         })
@@ -52,14 +46,9 @@ export default forwardRef<BatchDownloadModalType, { onConfirm?: () => void }>(
     }, [visible])
 
     const handleConfirm = async() => {
-      const target = showOneDriveDownload && selectedTarget === 'onedrive' ? 'onedrive' : 'local'
       alertRef.current?.setVisible(false)
       void saveLastSelectQuality(selectedQuality)
-      void batchDownload(
-        selectedListRef.current,
-        selectedQuality,
-        target
-      )
+      void batchDownload(selectedListRef.current, selectedQuality)
       onConfirm?.()
     }
 
@@ -69,56 +58,12 @@ export default forwardRef<BatchDownloadModalType, { onConfirm?: () => void }>(
         onConfirm={handleConfirm}
         onHide={() => setVisible(false)}
       >
-        <View style={styles.content}>
-          <Text style={styles.title}>{title}</Text>
-          {showOneDriveDownload ? (
-            <View style={styles.group}>
-              <CheckBox
-                marginRight={8}
-                check={selectedTarget === 'local'}
-                label="下载到本地"
-                onChange={() => setSelectedTarget('local')}
-                need
-              />
-              <CheckBox
-                marginRight={8}
-                check={selectedTarget === 'onedrive'}
-                label="下载到 OneDrive"
-                onChange={() => setSelectedTarget('onedrive')}
-                need
-              />
-            </View>
-          ) : null}
-          <View style={styles.group}>
-            {qualityList.map(item => (
-              <CheckBox
-                key={item.id}
-                marginRight={8}
-                check={selectedQuality === item.id}
-                label={item.name}
-                onChange={() => setSelectedQuality(item.id)}
-                need
-              />
-            ))}
-          </View>
-        </View>
+        <Text size={18} style={{ fontWeight: '700', marginBottom: 6 }}>{title}</Text>
+        <Text size={13} style={{ marginBottom: 12 }}>优先使用所选音质，实际音质以各音源可用版本为准。</Text>
+        {qualityList.map(item => (
+          <MenuRow key={item.id} selected={selectedQuality === item.id} label={item.name} onPress={() => setSelectedQuality(item.id)} />
+        ))}
       </ConfirmAlert>
     ) : null
   }
 )
-
-const styles = createStyle({
-  content: {
-    flexGrow: 1,
-    flexShrink: 1,
-    flexDirection: 'column',
-  },
-  title: {
-    marginBottom: 8,
-  },
-  group: {
-    flexDirection: 'column',
-    flexWrap: 'nowrap',
-    marginBottom: 8,
-  },
-})

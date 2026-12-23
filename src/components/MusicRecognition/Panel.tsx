@@ -1,3 +1,4 @@
+import { MenuSurface, CloseMenu, menuScrim } from '@/components/common/MenuSurface'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   Animated,
@@ -392,15 +393,13 @@ export default ({ onClose }: { onClose: () => void }) => {
       <View style={styles.mask}>
         {/* 隐藏的 WebView：网易云 AFP 指纹靠它在本机算（Hermes 跑不了 wasm） */}
         <AfpHidden />
-        <View style={{ ...styles.panel, backgroundColor: theme['c-content-background'] }}>
+        <MenuSurface style={{ paddingBottom: 12 }}>
           <View style={{ ...styles.header, borderBottomColor: theme['c-border-background'] }}>
             <SvgIcon name="recognize" size={18} color={theme['c-primary-font']} />
             <Text size={16} style={styles.headerTitle}>
               {t('music_recognition')}
             </Text>
-            <TouchableOpacity style={styles.closeBtn} onPress={handleClose}>
-              <Icon name="close" size={16} color={theme['c-font-label']} />
-            </TouchableOpacity>
+            <CloseMenu onPress={handleClose} />
           </View>
 
           <View style={styles.body}>{renderBody()}</View>
@@ -487,7 +486,7 @@ export default ({ onClose }: { onClose: () => void }) => {
           <Text size={10} color={theme['c-font-label']} style={styles.footerTip}>
             {t('music_recognition_tip')}
           </Text>
-        </View>
+        </MenuSurface>
       </View>
     </Modal>
   )
@@ -497,32 +496,23 @@ const styles = createStyle({
   mask: {
     flex: 1,
     justifyContent: 'flex-end',
-    backgroundColor: 'rgba(0,0,0,0.45)',
-  },
-  panel: {
-    borderTopLeftRadius: 14,
-    borderTopRightRadius: 14,
+    backgroundColor: menuScrim,
+    paddingHorizontal: 10,
     paddingBottom: 12,
-    maxHeight: '82%',
+    alignItems: 'center',
   },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     paddingLeft: 16,
-    paddingRight: 8,
-    paddingTop: 14,
-    paddingBottom: 14,
+    paddingRight: 20,
+    paddingTop: 7,
+    paddingBottom: 7,
     borderBottomWidth: BorderWidths.normal,
   },
   headerTitle: {
     flex: 1,
     paddingLeft: 8,
-  },
-  closeBtn: {
-    width: 34,
-    height: 34,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   body: {
     minHeight: 210,

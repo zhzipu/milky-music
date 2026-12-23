@@ -18,6 +18,9 @@ public class AudioRecorderPackage implements ReactPackage {
 
   @Override
   public List<NativeModule> createNativeModules(ReactApplicationContext reactContext) {
-    return Arrays.<NativeModule>asList(new AudioRecorderModule(reactContext));
+    if (android.os.Build.VERSION.SDK_INT < 29) {
+      return Collections.<NativeModule>singletonList(new AudioRecorderModule(reactContext));
+    }
+    return Arrays.<NativeModule>asList(new AudioRecorderModule(reactContext), new PlaybackRecognitionModule(reactContext));
   }
 }

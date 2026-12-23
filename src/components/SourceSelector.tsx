@@ -1,5 +1,6 @@
+import { MenuHeader, MenuRow, MenuStage, MenuSurface, menuScrim, menuStyles } from '@/components/common/MenuSurface'
 import { forwardRef, type Ref, useImperativeHandle, useMemo, useState } from 'react'
-import { Modal, Pressable, StyleSheet, TouchableOpacity, View } from 'react-native'
+import { Modal, Pressable, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native'
 
 import DorpDownMenu, {
   type DorpDownMenuProps as _DorpDownMenuProps,
@@ -69,8 +70,6 @@ const Component = <S extends Sources>(
     setSource(action)
   }
 
-  // 图标触发（搜索框左侧放大镜）：用居中的小面板选平台，
-  // 不再借用 DorpDownMenu（它的菜单宽度跟着触发区走，放大镜太窄会把菜单挤成一条）。
   if (icon) {
     return (
       <>
@@ -81,38 +80,22 @@ const Component = <S extends Sources>(
         >
           <Icon name={icon} size={iconSize} color={iconColor ?? sp.colors.textSecondary} />
         </TouchableOpacity>
-        <Modal
-          visible={pickerVisible}
-          transparent
-          animationType="fade"
-          onRequestClose={() => { setPickerVisible(false) }}
-        >
-          <Pressable style={styles.backdrop} onPress={() => { setPickerVisible(false) }} />
-          <View style={styles.pickerWrap} pointerEvents="box-none">
-            <View style={[styles.picker, { backgroundColor: sp.colors.surface, borderColor: sp.colors.divider }]}>
-              <Text size={15} style={[styles.pickerTitle, { color: sp.colors.textSecondary }]} allowFontScaling={false}>
-                {t('search_source_title' as any)}
-              </Text>
-              {sourceList_t.map((item) => (
-                <TouchableOpacity
-                  key={String(item.action)}
-                  style={styles.pickerRow}
-                  activeOpacity={0.7}
-                  onPress={() => {
-                    handleChangeSource({ action: item.action } as any)
-                    setPickerVisible(false)
-                  }}
-                >
-                  <Text size={16} style={{ color: sp.colors.text, fontWeight: item.action === source ? '600' : '400' }} allowFontScaling={false}>
-                    {item.label}
-                  </Text>
-                  {item.action === source
-                    ? <Icon name="checkbox-marked" size={18} color={sp.colors.accent} />
-                    : null}
-                </TouchableOpacity>
-              ))}
-            </View>
-          </View>
+        <Modal visible={pickerVisible} transparent statusBarTranslucent animationType="fade" onRequestClose={() => setPickerVisible(false)}>
+          <Pressable accessible={false} style={[StyleSheet.absoluteFill, { backgroundColor: menuScrim }]} onPress={() => setPickerVisible(false)} />
+          <MenuStage>
+            <MenuSurface>
+              <MenuHeader title={t('search_source_title' as any)} close={() => setPickerVisible(false)} />
+              <ScrollView keyboardShouldPersistTaps="always" contentContainerStyle={menuStyles.list}>
+                {sourceList_t.map(item => (
+                  <MenuRow key={item.action} label={item.label} selected={item.action === source}
+                    onPress={() => {
+                      handleChangeSource(item)
+                      setPickerVisible(false)
+                    }} />
+                ))}
+              </ScrollView>
+            </MenuSurface>
+          </MenuStage>
         </Modal>
       </>
     )
@@ -121,6 +104,7 @@ const Component = <S extends Sources>(
   return (
     <DorpDownMenu
       menus={sourceList_t}
+      title={sourceList_t.length > 5 ? t('search_source_title' as any) : undefined}
       center={center}
       onPress={handleChangeSource}
       fontSize={fontSize}
@@ -154,35 +138,5 @@ const styles = createStyle({
     height: 40,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  backdrop: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(0,0,0,0.5)',
-  },
-  pickerWrap: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  picker: {
-    width: 260,
-    borderRadius: 18,
-    borderWidth: StyleSheet.hairlineWidth,
-    paddingTop: 16,
-    paddingBottom: 8,
-    paddingLeft: 8,
-    paddingRight: 8,
-  },
-  pickerTitle: {
-    paddingLeft: 12,
-    paddingBottom: 8,
-  },
-  pickerRow: {
-    height: 48,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingLeft: 12,
-    paddingRight: 12,
   },
 })

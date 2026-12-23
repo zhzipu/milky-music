@@ -1,4 +1,4 @@
-import { memo, useMemo, useEffect, useRef, useCallback } from 'react'
+import { memo, useMemo, useEffect, useLayoutEffect, useRef, useCallback } from 'react'
 import {
   View,
   FlatList,
@@ -9,7 +9,7 @@ import {
   PanResponder,
 } from 'react-native'
 // import { useLayout } from '@/utils/hooks'
-import { type Line, useLrcPlay, useLrcSet } from '@/plugins/lyric'
+import { type Line, useLrcPlay, useLyricSheet } from '@/plugins/lyric'
 import { createStyle } from '@/utils/tools'
 import { updateSetting } from '@/core/common'
 import { useTheme } from '@/store/theme/hook'
@@ -109,10 +109,9 @@ const LrcLine = memo(
     )
   }
 )
-const wait = async () => new Promise((resolve) => setTimeout(resolve, 100))
 
 export default () => {
-  const lyricLines = useLrcSet()
+  const { lines: lyricLines, revision } = useLyricSheet()
   const { line } = useLrcPlay()
   const theme = useTheme()
   const flatListRef = useRef<FlatList>(null)
@@ -121,7 +120,7 @@ export default () => {
   const scrollTimoutRef = useRef<NodeJS.Timeout | null>(null)
   const delayScrollTimeout = useRef<NodeJS.Timeout | null>(null)
   const lineRef = useRef({ line: 0, prevLine: 0 })
-  const isFirstSetLrc = useRef(true)
+  const retryIndex = useRef(-1)
   const scrollInfoRef = useRef<NativeSyntheticEvent<NativeScrollEvent>['nativeEvent'] | null>(null)
   const listLayoutInfoRef = useRef<{ spaceHeight: number; lineHeights: number[] }>({
     spaceHeight: 0,
@@ -182,15 +181,20 @@ export default () => {
 
   // const imgWidth = useMemo(() => layout.width * 0.75, [layout.width])
   const handleScrollToActive = (index = lineRef.current.line) => {
-    if (index < 0) return
+    if (index < 0 || index >= lyricLines.length) return
     if (flatListRef.current) {
       // console.log('handleScrollToActive', index)
       if (scrollInfoRef.current && lineRef.current.line - lineRef.current.prevLine == 1) {
-        let offset = listLayoutInfoRef.current.spaceHeight
-        for (let line = 0; line < index; line++) {
-          offset += listLayoutInfoRef.current.lineHeights[line]
+        const { lineHeights, spaceHeight } = listLayoutInfoRef.current
+        let offset = spaceHeight
+        for (let i = 0; i <= index; i++) {
+          // 中途换词时部分行还没测量，不能用缺失的高度计算滚动距离。
+          if (lineHeights[i] == null) {
+            flatListRef.current.scrollToIndex({ index, animated: false, viewPosition: 0.42 })
+            return
+          }
+          offset += i === index ? lineHeights[i] / 2 : lineHeights[i]
         }
-        offset += (listLayoutInfoRef.current.lineHeights[line] ?? 0) / 2
         try {
           scrollCancelRef.current = scrollTo(
             flatListRef.current,
@@ -308,33 +312,26 @@ export default () => {
     }
   }, [])
 
-  useEffect(() => {
-    // linesRef.current = lyricLines
-    listLayoutInfoRef.current.lineHeights = []
-    lineRef.current.prevLine = 0
-    lineRef.current.line = 0
-    if (!flatListRef.current) return
-    flatListRef.current.scrollToOffset({
-      offset: 0,
-      animated: false,
-    })
-    if (!lyricLines.length) return
+  useLayoutEffect(() => {
+    // 整份歌词换版后只跟随新解析器的位置，取消上一版延迟滚动和行高缓存。
+    handleResumeFollow()
+    retryIndex.current = -1
+    scrollInfoRef.current = null
+    listLayoutInfoRef.current = { spaceHeight: 0, lineHeights: [] }
+    lineRef.current = { prevLine: -1, line: -1 }
     playLineRef.current?.updateLyricLines(lyricLines)
-    requestAnimationFrame(() => {
-      if (isFirstSetLrc.current) {
-        isFirstSetLrc.current = false
-        setTimeout(() => {
-          isPauseScrollRef.current = false
-          handleScrollToActive()
-        }, 100)
-      } else {
-        if (delayScrollTimeout.current) clearTimeout(delayScrollTimeout.current)
-        delayScrollTimeout.current = setTimeout(() => {
-          handleScrollToActive(0)
-        }, 100)
-      }
-    })
-  }, [lyricLines])
+    if (!lyricLines.length) return
+    isPauseScrollRef.current = true
+    const timer = setTimeout(() => {
+      isPauseScrollRef.current = false
+      handleScrollToActive()
+    }, 100)
+    return () => {
+      clearTimeout(timer)
+      scrollCancelRef.current?.()
+      scrollCancelRef.current = null
+    }
+  }, [lyricLines, handleResumeFollow])
 
   // 换了歌词（切歌、重新匹配）就退出调节模式，避免按钮和实际歌词错位
   useEffect(() => {
@@ -367,7 +364,7 @@ export default () => {
       delayScrollTimeout.current = null
       handleScrollToActive()
     }, 600)
-  }, [line])
+  }, [line, lyricLines])
 
   useEffect(() => {
     requestAnimationFrame(() => {
@@ -377,9 +374,14 @@ export default () => {
   }, [isShowLyricProgressSetting])
 
   const handleScrollToIndexFailed: FlatListType['onScrollToIndexFailed'] = (info) => {
-    void wait().then(() => {
-      handleScrollToActive(info.index)
-    })
+    if (info.index >= lyricLines.length || info.index === retryIndex.current) return
+    retryIndex.current = info.index
+    flatListRef.current?.scrollToOffset({ offset: info.averageItemLength * info.index, animated: false })
+    if (delayScrollTimeout.current) clearTimeout(delayScrollTimeout.current)
+    delayScrollTimeout.current = setTimeout(() => {
+      delayScrollTimeout.current = null
+      if (!isPauseScrollRef.current && lineRef.current.line === info.index) handleScrollToActive()
+    }, 100)
   }
 
   const handleLineLayout = useCallback<LineProps['onLayout']>((lineNum, height) => {
@@ -443,6 +445,7 @@ export default () => {
   return (
     <View style={styles.container} {...panResponder.panHandlers}>
       <FlatList
+        key={revision}
         data={lyricLines}
         renderItem={renderItem}
         keyExtractor={getkey}

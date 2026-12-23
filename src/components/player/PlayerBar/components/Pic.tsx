@@ -10,6 +10,7 @@ import idlePlayerCover from '@/resources/images/milky-music-icon.png'
 import { useCallback, useRef } from 'react'
 import { setLoadErrorPicUrl, setMusicInfo } from '@/core/player/playInfo'
 import { SP_SIZE } from '@/theme/spotify/tokens'
+import { locateCurrentSongInMusicList } from '@/screens/Home/Views/Music/searchInteraction'
 
 /** 迷你播放条封面：spoti.pw 是 40dp 全圆（之前是 48 圆角 8） */
 const PIC_SIZE = scaleSizeH(SP_SIZE.playerBarCover)
@@ -36,10 +37,10 @@ export default ({ isHome }: { isHome: boolean }) => {
 
   const handleLongPress = () => {
     longPressedRef.current = true
-    if (!isHome) return
     const listId = playerState.playMusicInfo.listId
-    if (!listId || listId == LIST_IDS.DOWNLOAD) return
-    global.app_event.jumpListPosition()
+    const musicId = musicInfo.id
+    if (!isHome || !listId || listId === LIST_IDS.DOWNLOAD || !musicId) return
+    locateCurrentSongInMusicList(listId, musicId)
   }
 
   const handleError = useCallback((url: string | number) => {

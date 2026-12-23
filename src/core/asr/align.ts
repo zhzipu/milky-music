@@ -14,6 +14,7 @@
  */
 import type { AsrResult, AsrSegment as RawSegment } from './index'
 import { toSimplified } from './t2s'
+import { formatLyricTimestamp as formatTimestamp } from '../lyricRepair'
 
 // ---------------------------------------------------------------- 文本归一化
 
@@ -634,13 +635,7 @@ const assignTimes = (
   return out
 }
 
-/** `[mm:ss.xx]` —— 与 PC 端 `ts_lrc` 完全一致 */
-export const formatTimestamp = (sec: number): string => {
-  const s = Math.max(0, sec)
-  const m = Math.floor(s / 60)
-  const rest = s - m * 60
-  return `[${String(m).padStart(2, '0')}:${rest.toFixed(2).padStart(5, '0')}]`
-}
+export { formatTimestamp }
 
 /**
  * 统一出口：清掉句号/点、丢掉空行，并保证 `times`/`texts` 与 lrc 行严格一一对应。

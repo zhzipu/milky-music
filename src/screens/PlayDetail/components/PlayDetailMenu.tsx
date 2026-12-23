@@ -4,7 +4,6 @@ import Menu, { type MenuType, type Position, type Menus } from '@/components/com
 import settingState from '@/store/setting/state'
 import userState from '@/store/user/state'
 import {useSettingValue} from "@/store/setting/hook.ts";
-import { isOneDriveMusicInfo } from '@/core/oneDrive/utils'
 
 export interface SelectInfo {
   musicInfo: LX.Music.MusicInfo
@@ -35,7 +34,7 @@ export default forwardRef<PlayDetailMenuType, PlayDetailMenuProps>((props, ref) 
   const t = useI18n();
   const [visible, setVisible] = useState(false);
   const menuRef = useRef<MenuType>(null);
-  const selectInfoRef = useRef<SelectInfo>(initSelectInfo as SelectInfo);
+  const [selectInfo, setSelectInfo] = useState<SelectInfo>(initSelectInfo as SelectInfo);
   const [isLiked, setIsLiked] = useState(false);
 
   const menuSetting = {
@@ -46,7 +45,7 @@ export default forwardRef<PlayDetailMenuType, PlayDetailMenuProps>((props, ref) 
 
   useImperativeHandle(ref, () => ({
     show(selectInfo, position) {
-      selectInfoRef.current = selectInfo;
+      setSelectInfo(selectInfo);
       if (selectInfo.musicInfo.source === 'wy') {
         setIsLiked(userState.wy_liked_song_ids.has(String(selectInfo.musicInfo.meta.songId)));
       }
@@ -62,14 +61,13 @@ export default forwardRef<PlayDetailMenuType, PlayDetailMenuProps>((props, ref) 
   }));
 
   const menus = useMemo((): Menus => {
-    const musicInfo = selectInfoRef.current.musicInfo;
-    const isOneDrive = isOneDriveMusicInfo(musicInfo);
+    const musicInfo = selectInfo.musicInfo;
     const menuItems: Menus[number][] = [];
-    if (!isOneDrive) menuItems.push({ action: 'download', label: t('download') });
+    if (musicInfo && musicInfo.source !== 'local') menuItems.push({ action: 'download', label: t('download') });
     if (menuSetting.share) menuItems.push({ action: 'copyName', label: t('copy_name') });
 
     if (musicInfo?.source === 'wy') {
-      menuItems.push({ action: 'like', label: isLiked ? '❤️ 取消喜欢' : '🤍 喜欢',})
+      menuItems.push({ action: 'like', label: isLiked ? '取消喜欢' : '喜欢',})
       menuItems.push({ action: 'artistDetail', label: t('artist_detail') });
       menuItems.push({ action: 'albumDetail', label: t('album_detail') });
       menuItems.push({ action: 'similarSongs', label: '相似歌曲' });
@@ -84,10 +82,9 @@ export default forwardRef<PlayDetailMenuType, PlayDetailMenuProps>((props, ref) 
     }
 
     return menuItems;
-  }, [t, isLiked, selectInfoRef.current.musicInfo, menuSetting]);
+  }, [t, isLiked, selectInfo.musicInfo, menuSetting]);
 
   const handleMenuPress = ({ action }: (typeof menus)[number]) => {
-    const selectInfo = selectInfoRef.current;
     switch (action) {
       case 'like':
         props.onLike(selectInfo);
@@ -118,5 +115,5 @@ export default forwardRef<PlayDetailMenuType, PlayDetailMenuProps>((props, ref) 
     }
   };
 
-  return visible ? <Menu ref={menuRef} menus={menus} onPress={handleMenuPress} /> : null;
+  return visible ? <Menu ref={menuRef} song={selectInfo.musicInfo} menus={menus} onPress={handleMenuPress} /> : null;
 });

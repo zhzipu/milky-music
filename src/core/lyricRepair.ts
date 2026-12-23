@@ -35,10 +35,12 @@ const toSeconds = (sec: string): number => {
   return Number.isFinite(value) ? value : 0
 }
 
-const formatTime = (sec: number): string => {
-  const s = Math.max(0, sec)
-  const m = Math.floor(s / 60)
-  return `[${String(m).padStart(2, '0')}:${(s - m * 60).toFixed(2).padStart(5, '0')}]`
+// lrc-file-parser 把小数点后的数字直接当毫秒，生成与修复均须写满三位。
+export const formatLyricTimestamp = (sec: number): string => {
+  const ms = Math.max(0, Math.round(sec * 1000))
+  const minutes = String(Math.floor(ms / 60000)).padStart(2, '0')
+  const seconds = String(Math.floor(ms / 1000) % 60).padStart(2, '0')
+  return `[${minutes}:${seconds}.${String(ms % 1000).padStart(3, '0')}]`
 }
 
 const parseRows = (lyric: string): { rows: Row[]; total: number } => {
@@ -121,7 +123,7 @@ export const repairCrammedLyric = (
 
   if (!repaired) return null
 
-  const nextLrc = rows.map((row) => `${formatTime(row.time)}${row.text}`).join('\n')
+  const nextLrc = rows.map((row) => `${formatLyricTimestamp(row.time)}${row.text}`).join('\n')
   let nextTlrc = tlrc
   if (tlrc) {
     const trans = tlrc
@@ -132,7 +134,7 @@ export const repairCrammedLyric = (
       nextTlrc = trans
         .map((line, k) => {
           const match = ROW_RE.exec(line)
-          return `${formatTime(rows[k].time)}${match ? match[3] : line}`
+          return `${formatLyricTimestamp(rows[k].time)}${match ? match[3] : line}`
         })
         .join('\n')
     }

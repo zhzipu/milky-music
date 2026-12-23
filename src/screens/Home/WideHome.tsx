@@ -69,7 +69,7 @@ const WidePlayerPane = ({ componentId, paneWidth, showInlineLyrics, onBack, onSh
         )}
         <Player forceAudioWaveVisible compactControls />
       </View>
-      <SettingPopup ref={settingRef} direction="vertical" glassEnabled={false} />
+      <SettingPopup ref={settingRef} direction="vertical" />
     </View>
   )
 }

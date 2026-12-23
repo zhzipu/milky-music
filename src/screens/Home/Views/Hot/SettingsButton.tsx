@@ -1,3 +1,4 @@
+import { MenuSurface, MenuHeader, ChoiceMark, menuScrim, useMenuColors } from '@/components/common/MenuSurface'
 import { useEffect, useState } from 'react'
 import { ActivityIndicator, FlatList, Modal, ScrollView, TouchableOpacity, View } from 'react-native'
 import { Icon } from '@/components/common/Icon'
@@ -14,6 +15,7 @@ import { DEFAULT_BOARDS, readHotBoards, type HotBoard } from './settings'
 
 export default function HotSettingsButton() {
   const theme = useTheme()
+  const colors = useMenuColors()
   const sp = getSP(theme.isDark)
   const t = useI18n()
   const saved = useSettingValue('common.hotBoards')
@@ -57,8 +59,8 @@ export default function HotSettingsButton() {
       </TouchableOpacity>
       <Modal visible={visible} transparent animationType="fade" onRequestClose={() => setVisible(false)}>
         <View style={styles.backdrop}>
-          <View style={[styles.dialog, { backgroundColor: theme['c-content-background'] }]}>
-            <Text size={21} style={styles.title}>{t('hot_edit')}</Text>
+          <MenuSurface style={{ height: '85%' }}>
+            <MenuHeader title={t('hot_edit')} close={() => setVisible(false)} />
             <Text size={13} style={styles.hint}>{t('hot_selection_hint', { count: selected.length })}</Text>
             <ScrollView horizontal style={styles.sources} showsHorizontalScrollIndicator={false}>
               {leaderboardState.sources.map(item => (
@@ -81,7 +83,7 @@ export default function HotSettingsButton() {
                   return (
                     <TouchableOpacity style={styles.option} onPress={() => toggle(item)} accessibilityRole="checkbox" accessibilityState={{ checked }}>
                       <Text style={styles.optionName} size={16}>{item.name}</Text>
-                      <Text size={22} color={checked ? theme['c-primary'] : sp.colors.textTertiary}>{checked ? '✓' : '○'}</Text>
+                      <ChoiceMark selected={checked} />
                     </TouchableOpacity>
                   )
                 }}
@@ -92,12 +94,12 @@ export default function HotSettingsButton() {
               <TouchableOpacity style={styles.action} onPress={() => setSelected([...DEFAULT_BOARDS])}><Text size={14}>{t('hot_reset')}</Text></TouchableOpacity>
               <View style={{ flex: 1 }} />
               <TouchableOpacity style={styles.action} onPress={() => setVisible(false)}><Text size={14}>{t('cancel')}</Text></TouchableOpacity>
-              <TouchableOpacity style={styles.action} onPress={() => {
+              <TouchableOpacity style={[styles.action, { backgroundColor: colors.text, borderRadius: 22, paddingHorizontal: 20 }]} onPress={() => {
                 updateSetting({ 'common.hotBoards': JSON.stringify(selected) })
                 setVisible(false)
-              }}><Text size={14} color={theme['c-primary']}>{t('hot_save')}</Text></TouchableOpacity>
+              }}><Text size={14} color={colors.paper}>{t('hot_save')}</Text></TouchableOpacity>
             </View>
-          </View>
+          </MenuSurface>
         </View>
       </Modal>
     </>
@@ -106,15 +108,13 @@ export default function HotSettingsButton() {
 
 const styles = createStyle({
   gear: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center', marginRight: 8 },
-  backdrop: { flex: 1, paddingHorizontal: 20, paddingVertical: 48, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'center', alignItems: 'center' },
-  dialog: { width: '100%', maxWidth: 520, height: '85%', borderRadius: 20, paddingTop: 20, overflow: 'hidden' },
-  title: { fontWeight: '700', paddingHorizontal: 20 },
+  backdrop: { flex: 1, paddingHorizontal: 20, paddingVertical: 10, backgroundColor: menuScrim, justifyContent: 'center', alignItems: 'center' },
   hint: { paddingHorizontal: 20, paddingVertical: 10 },
   sources: { flexGrow: 0, flexShrink: 0, marginHorizontal: 12, marginBottom: 10 },
   source: { borderRadius: 16, paddingHorizontal: 14, paddingVertical: 10, marginRight: 8 },
   option: { minHeight: 52, paddingHorizontal: 20, flexDirection: 'row', alignItems: 'center' },
   optionName: { flex: 1, paddingRight: 12 },
   feedback: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  actions: { flexDirection: 'row', alignItems: 'center', padding: 8 },
+  actions: { flexDirection: 'row', alignItems: 'center', padding: 12 },
   action: { minHeight: 44, paddingHorizontal: 12, justifyContent: 'center' },
 })

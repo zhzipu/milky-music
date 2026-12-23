@@ -69,7 +69,7 @@ const AnimatedSlideUpPanel = forwardRef<AnimatedSlideUpPanelType, Props>(({ chil
           style={[
             StyleSheet.absoluteFill,
             {
-              backgroundColor: 'rgba(0, 0, 0, 0.3)',
+              backgroundColor: 'rgba(6,7,10,0.48)',
               opacity: animatedValue.interpolate({
                 inputRange: [0, windowHeight],
                 outputRange: [1, 0],
@@ -95,9 +95,9 @@ const AnimatedSlideUpPanel = forwardRef<AnimatedSlideUpPanelType, Props>(({ chil
 const styles = StyleSheet.create({
   panel: {
     position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
+    bottom: 12,
+    left: 10,
+    right: 10,
     height: '50%',
   },
 });

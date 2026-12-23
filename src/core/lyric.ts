@@ -62,6 +62,7 @@ export const init = async () => {
  * 会让歌词闪一下、滚动位置回到开头，所以内容没变就直接跳过。
  */
 let lastAppliedLyric = ''
+let lyricRequest = 0
 
 const buildLyricKey = (lyric: string, tlrc: string, rlrc: string, offsetMs: number, speed: number) =>
   `${speed}|${offsetMs}|${lyric}\u0001${tlrc}\u0001${rlrc}`
@@ -79,22 +80,28 @@ const handleSetLyric = async (
   translation = '',
   romalrc = '',
   offsetMs = 0,
-  speed = 1
+  speed = 1,
+  force = false
 ) => {
   const key = buildLyricKey(lyric, translation, romalrc, offsetMs, speed)
-  if (key === lastAppliedLyric) return
+  if (!force && key === lastAppliedLyric) return
   // 解析器自己按「位置 × 倍速 + 提前量 - 偏移」找行，歌词文本保持原始时间轴；
   // 桌面歌词由原生自行解析，得把偏移与倍速改写进时间轴，否则两边会对不上
   lrcSetLyricSpeed(speed)
   lrcSetOffset(offsetMs)
   lrcSetLyric(lyric, translation, romalrc)
-  await setDesktopLyric(
-    bakeLyricTime(lyric, speed, offsetMs),
-    bakeLyricTime(translation, speed, offsetMs),
-    bakeLyricTime(romalrc, speed, offsetMs)
-  )
-  // 成功之后才记账：中途抛错时下次还得重来（否则「没换上」会被误判成「已换上」）
+  // 解析器同步换好了整份歌词。先登记，防止广播和识别完成回调重复重建列表。
   lastAppliedLyric = key
+  try {
+    await setDesktopLyric(
+      bakeLyricTime(lyric, speed, offsetMs),
+      bakeLyricTime(translation, speed, offsetMs),
+      bakeLyricTime(romalrc, speed, offsetMs)
+    )
+  } catch (err) {
+    if (lastAppliedLyric === key) lastAppliedLyric = ''
+    throw err
+  }
 }
 
 /**
@@ -118,6 +125,7 @@ export const pause = () => {
  * stop lyric
  */
 export const stop = () => {
+  lyricRequest++
   void handleSetLyric('')
 }
 
@@ -163,17 +171,27 @@ export const play = () => {
   })
 }
 
-export const setLyric = async () => {
-  const musicInfo = playerState.musicInfo
-  if (!musicInfo.id) return
+export const setLyric = async (force = false) => {
+  const id = playerState.musicInfo.id
+  if (!id) return
+  const request = ++lyricRequest
+  const stillCurrent = () => request === lyricRequest && playerState.musicInfo.id === id
   // 覆盖表（手动匹配 / 自动识别生成的歌词）优先级最高，必须确保它已经读出来：
   // 冷启动时它是异步读盘的，若此时还是空的，识别过的歌词就会被音源歌词盖掉。
   await initLyricAdjust()
-  // 手动匹配的歌词优先于音源自带的歌词，偏移与倍速在这里一并交给解析器
-  const { lyric, tlrc, rlrc, offset, speed } = resolveLyric(musicInfo)
-  if (lyric) await handleSetLyric(lyric, tlrc, rlrc, offset, speed)
-
-  if (playerState.isPlay) play()
+  if (!stillCurrent()) return
+  const { lyric, tlrc, rlrc, offset, speed } = resolveLyric(playerState.musicInfo)
+  if (!lyric) return
+  await handleSetLyric(lyric, tlrc, rlrc, offset, speed, force)
+  if (!stillCurrent()) return
+  // 用识别完成时的实际进度定位整份新歌词。暂停时也更新高亮，但不推进歌词时钟。
+  const position = await getPosition().catch(() => null)
+  if (!stillCurrent() || position == null || !Number.isFinite(position)) return
+  if (playerState.isPlay) handlePlay(position * 1000)
+  else {
+    lrcPlay(position * 1000)
+    lrcPause()
+  }
 }
 
 /**

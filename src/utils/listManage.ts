@@ -9,6 +9,7 @@ import {
 import { arrPush, arrPushByPosition, arrUnshift } from '@/utils/common'
 import { LIST_IDS } from '@/config/constant'
 import { type ListOperation } from '@/core/sync/opQueue'
+import { isSupportedTrack } from '@/utils/music'
 
 export const userLists: LX.List.UserListInfo[] = []
 export const allMusicList = new Map<string, LX.Music.MusicInfo[]>()
@@ -22,6 +23,7 @@ export const setMusicList = (
   listId: string,
   musicList: LX.Music.MusicInfo[]
 ): LX.Music.MusicInfo[] => {
+  if (musicList.some(song => !isSupportedTrack(song))) musicList = musicList.filter(isSupportedTrack)
   allMusicList.set(listId, musicList)
   return musicList
 }

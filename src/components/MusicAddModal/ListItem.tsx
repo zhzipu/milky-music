@@ -1,9 +1,8 @@
 import { View } from 'react-native'
 import Button from '@/components/common/Button'
 import Text from '@/components/common/Text'
-import { BorderWidths } from '@/theme'
 import { createStyle, toast } from '@/utils/tools'
-import { useTheme } from '@/store/theme/hook'
+import { useMenuColors } from '@/components/common/MenuSurface'
 import { useMusicExistsList } from '@/store/list/hook'
 
 export default ({
@@ -17,7 +16,7 @@ export default ({
   musicInfo: LX.Music.MusicInfo
   width: number
 }) => {
-  const theme = useTheme()
+  const colors = useMenuColors()
   const isExists = useMusicExistsList(listInfo, musicInfo)
 
   const handlePress = () => {
@@ -33,13 +32,12 @@ export default ({
       <Button
         style={{
           ...styles.button,
-          backgroundColor: theme['c-button-background'],
-          borderColor: theme['c-primary-light-400-alpha-300'],
+          backgroundColor: colors.inset,
           opacity: isExists ? 0.4 : 1,
         }}
         onPress={handlePress}
       >
-        <Text numberOfLines={1} size={14} color={theme['c-button-font']}>
+        <Text numberOfLines={1} size={14} color={colors.text}>
           {listInfo.name}
         </Text>
       </Button>
@@ -54,15 +52,14 @@ export const styles = createStyle({
     // backgroundColor: 'rgba(0,0,0,0.2)',
   },
   button: {
-    height: 36,
+    minHeight: 46,
     paddingLeft: 10,
     paddingRight: 10,
-    marginRight: 10,
     marginBottom: 10,
-    borderRadius: 4,
+    borderRadius: 14,
     width: '100%',
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: BorderWidths.normal1,
+    borderWidth: 0,
   },
 })

@@ -21,7 +21,6 @@ import {useSettingValue} from "@/store/setting/hook.ts";
 import PlayHistory from '../Views/PlayHistory'
 import { useTheme } from '@/store/theme/hook'
 import { getSP } from '@/theme/spotify/tokens'
-import OneDrive from '../Views/OneDrive'
 import Bilibili from '../Views/Bilibili'
 import LxxWear from '../Views/LxxWear'
 import MenuPage from '../Views/MenuPage'
@@ -128,7 +127,7 @@ const PlayHistoryOverlay = () => {
 
 /**
  * 分页器里只放底部 Tab 的三个固定页：每日推荐 / 搜索 / 我的歌单。
- * 其余页面（歌单、排行榜、关注歌手、OneDrive、B 站、手表、设置、菜单…）
+ * 其余页面（歌单、排行榜、关注歌手、B 站、手表、设置、菜单…）
  * 一律通过底部第四个 tab 的「菜单」进入，作为覆盖层盖在分页器上，
  * 这样左右滑动永远只在三页之间走。
  */
@@ -314,42 +313,6 @@ const SubscribedAlbumsPage = () => {
   return visible ? component : null;
 };
 
-const OneDrivePage = () => {
-  const [visible, setVisible] = useState(commonState.navActiveId == 'nav_onedrive')
-  const component = useMemo(() => <OneDrive />, [])
-  useEffect(() => {
-    let currentId: CommonState['navActiveId'] = commonState.navActiveId
-    const handleNavIdUpdate = (id: CommonState['navActiveId']) => {
-      currentId = id
-      if (id == 'nav_onedrive') {
-        requestAnimationFrame(() => {
-          setVisible(true)
-        })
-      }
-    }
-    const handleHide = () => {
-      if (currentId != 'nav_setting') return
-      setVisible(false)
-    }
-    const handleConfigUpdated = (keys: Array<keyof LX.AppSetting>) => {
-      if (keys.some((k) => hideKeys.includes(k))) handleHide()
-    }
-    global.state_event.on('navActiveIdUpdated', handleNavIdUpdate)
-    global.state_event.on('themeUpdated', handleHide)
-    global.state_event.on('languageChanged', handleHide)
-    global.state_event.on('configUpdated', handleConfigUpdated)
-
-    return () => {
-      global.state_event.off('navActiveIdUpdated', handleNavIdUpdate)
-      global.state_event.off('themeUpdated', handleHide)
-      global.state_event.off('languageChanged', handleHide)
-      global.state_event.off('configUpdated', handleConfigUpdated)
-    }
-  }, [])
-
-  return visible ? component : null
-}
-
 const BilibiliPage = () => {
   const [visible, setVisible] = useState(commonState.navActiveId == 'nav_bilibili')
   const component = useMemo(() => <Bilibili />, [])
@@ -529,7 +492,6 @@ const Main = () => {
     nav_subscribed_albums: <SubscribedAlbumsPage />,
     nav_my_playlist: <MyMusicPage />,
     nav_hot: <Hot />,
-    nav_onedrive: <OneDrivePage />,
     nav_bilibili: <BilibiliPage />,
     nav_lxxwear: <LxxWearPage />,
     nav_setting: <SettingPage />,

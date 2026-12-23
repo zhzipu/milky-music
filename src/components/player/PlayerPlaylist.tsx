@@ -1,10 +1,9 @@
 import {forwardRef, useImperativeHandle, useRef, useState, useEffect, useCallback, memo, useMemo} from 'react';
 import AnimatedSlideUpPanel, { type AnimatedSlideUpPanelType } from '@/components/common/AnimatedSlideUpPanel';
 import { useI18n } from '@/lang';
-import { FlatList, View, TouchableOpacity, StyleSheet } from 'react-native';
+import { FlatList, View } from 'react-native';
 import Text from '@/components/common/Text';
-import GlassSurface from '@/components/spotify/GlassSurface';
-import { getSP } from '@/theme/spotify/tokens';
+import { CloseMenu, useMenuColors } from '@/components/common/MenuSurface'
 import { useTheme } from '@/store/theme/hook';
 import playerState from '@/store/player/state';
 import { getListMusicSync } from '@/utils/listManage';
@@ -18,7 +17,6 @@ import MusicDownloadModal, { type MusicDownloadModalType } from '@/screens/Home/
 import { useSettingValue } from '@/store/setting/hook';
 import listState from '@/store/list/state';
 import { addTempPlayList } from '@/core/player/tempPlayList';
-import { Icon } from "@/components/common/Icon.tsx";
 
 import OnlineListItem from '@/components/OnlineList/ListItem';
 import ListMenu, { type ListMenuType, type Position, type SelectInfo } from '@/components/OnlineList/ListMenu';
@@ -34,7 +32,6 @@ import settingState from '@/store/setting/state';
 import commonState from '@/store/common/state';
 import SimilarSongsModal, { type SimilarSongsModalType } from '@/components/SimilarSongsModal'
 import { getMvUrl } from '@/utils/musicSdk/wy/mv.js'
-import { isOneDriveMusicInfo } from '@/core/oneDrive/utils'
 
 export interface PlayerPlaylistType {
   show: () => void;
@@ -45,7 +42,7 @@ export default forwardRef<PlayerPlaylistType, {}>((props, ref) => {
   const flatListRef = useRef<FlatList>(null);
   const t = useI18n();
   const theme = useTheme();
-  const sp = getSP(theme.isDark);
+  const colors = useMenuColors();
   const playerInfo = usePlayInfo();
   const playerMusicInfo = usePlayerMusicInfo();
   const [playlist, setPlaylist] = useState<LX.Player.PlayMusic[]>([]);
@@ -125,7 +122,6 @@ export default forwardRef<PlayerPlaylistType, {}>((props, ref) => {
 
   const renderItem = ({ item, index }: { item: LX.Player.PlayMusic, index: number }) => {
     const originalMusicInfo = ('progress' in item ? item.metadata.musicInfo : item);
-    const isOneDrive = isOneDriveMusicInfo(originalMusicInfo);
 
     // 将所有类型的 musicInfo 转换为 OnlineListItem 能安全渲染的结构
     const renderableMusicInfo: LX.Music.MusicInfoOnline = {
@@ -168,7 +164,6 @@ export default forwardRef<PlayerPlaylistType, {}>((props, ref) => {
         isShowInterval={isShowInterval}
         listId={listIdForIcon ?? undefined}
         showCover={showCover}
-        hideMenu={isOneDrive}
       />
     );
   };
@@ -251,15 +246,7 @@ export default forwardRef<PlayerPlaylistType, {}>((props, ref) => {
   return (
     <>
       <AnimatedSlideUpPanel ref={panelRef} onHide={handlePanelHide}>
-        <View style={styles.panelContent}>
-          {/* 玻璃底：面板是独立窗口，原生玻璃走兜底（半透明 tint + 描边），
-              底部多留 28 让圆角落在屏幕外，只露顶部圆角 */}
-          <GlassSurface
-            pointerEvents="none"
-            style={[StyleSheet.absoluteFill, { bottom: -28 }]}
-            borderRadius={sp.radius.sheet}
-            glassAmount={0.55}
-          />
+        <View style={[styles.panelContent, { backgroundColor: colors.paper }]}>
           <View style={{ ...styles.header, borderBottomColor: theme['c-border-background'] }}>
             <View style={styles.headerTitleContainer}>
               <Text style={styles.panelTitle}>{t('list_name_temp')}</Text>
@@ -269,9 +256,7 @@ export default forwardRef<PlayerPlaylistType, {}>((props, ref) => {
                 </Text>
               )}
             </View>
-            <TouchableOpacity onPress={() => panelRef.current?.setVisible(false)} style={styles.closeButton}>
-              <Icon name="close" size={14} color={theme['c-font-label']} />
-            </TouchableOpacity>
+            <CloseMenu onPress={() => panelRef.current?.setVisible(false)} />
           </View>
           <FlatList
             ref={flatListRef}
@@ -310,12 +295,15 @@ export default forwardRef<PlayerPlaylistType, {}>((props, ref) => {
 const styles = createStyle({
   panelContent: {
     flex: 1,
-    // 底部是两个圆角，露在屏幕外；顶部圆角 28 与 sheet 令牌一致
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
+    borderRadius: 27,
+    width: '100%',
+    maxWidth: 620,
+    alignSelf: 'center',
+    elevation: 12,
     overflow: 'hidden',
   },
   header: {
+    paddingRight: 20,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -334,9 +322,6 @@ const styles = createStyle({
   countText: {
     marginLeft: 8,
     paddingBottom: 1,
-  },
-  closeButton: {
-    padding: 15,
   },
   list: {
     flex: 1,

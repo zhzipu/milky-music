@@ -1,92 +1,9 @@
-import { useMemo, useRef, useImperativeHandle, forwardRef, useState } from 'react'
-import { View, TouchableWithoutFeedback } from 'react-native'
-import { useWindowSize } from '@/utils/hooks'
-
+import { useRef, useImperativeHandle, forwardRef, useState } from 'react'
+import { useWindowDimensions } from 'react-native'
 import Modal, { type ModalType } from '@/components/common/Modal'
-import { createStyle } from '@/utils/tools'
-// import { useGetter } from '@/store'
+import { MenuSurface, menuScrim } from '../MenuSurface'
+import type { Position } from '../Menu'
 
-// const menuItemHeight = 42
-// const menuItemWidth = 100
-interface Position {
-  w: number
-  h: number
-  x: number
-  y: number
-}
-
-const styles = createStyle({
-  menu: {
-    position: 'absolute',
-    // borderWidth: StyleSheet.hairlineWidth,
-    // borderColor: 'lightgray',
-    // borderRadius: 2,
-    backgroundColor: 'rgba(0,0,0,0)',
-  },
-  menuItem: {
-    paddingLeft: 10,
-    paddingRight: 10,
-    // height: menuItemHeight,
-    // width: menuItemWidth,
-    // alignItems: 'center',
-    justifyContent: 'center',
-    // backgroundColor: '#ccc',
-  },
-  menuText: {
-    // textAlign: 'center',
-  },
-})
-
-const Panel = ({
-  buttonPosition,
-  // panelStyle = {},
-  onHide,
-  children,
-}: {
-  buttonPosition: Position
-  onHide: () => void
-  children: React.ReactNode | React.ReactNode[]
-}) => {
-  // const dimensions = useWindowSize()
-  const windowSize = useWindowSize()
-  // const theme = useGetter('common', 'theme')
-  // const fadeAnim = useRef(new Animated.Value(0)).current
-  // console.log(buttonPosition)
-
-  // console.log(dimensions)
-  const style = useMemo(() => {
-    const isBottom = buttonPosition.y > windowSize.height / 2
-    let top: number
-    let height: number
-    let justifyContent: 'flex-end' | 'flex-start'
-    if (isBottom) {
-      const buttonPositionY = Math.ceil(buttonPosition.y)
-      height = buttonPositionY - windowSize.height * 0.3
-      top = buttonPositionY - height
-      justifyContent = 'flex-end'
-    } else {
-      top = Math.floor(buttonPosition.y) + Math.floor(buttonPosition.h)
-      height = windowSize.height * 0.7 - top
-      justifyContent = 'flex-start'
-    }
-    const frameStyle = {
-      flex: 1,
-      height,
-      top,
-      justifyContent,
-      width: windowSize.width,
-    }
-    return frameStyle
-  }, [windowSize, buttonPosition])
-
-  return (
-    <TouchableWithoutFeedback onPress={onHide}>
-      <View style={{ ...styles.menu, ...style }}>
-        <View onStartShouldSetResponder={() => true}>{children}</View>
-      </View>
-    </TouchableWithoutFeedback>
-  )
-}
 export interface PanelProps {
   onHide?: () => void
   keyHide?: boolean
@@ -94,7 +11,6 @@ export interface PanelProps {
   closeBtn?: boolean
   title?: string
   children: React.ReactNode | React.ReactNode[]
-  // style:
 }
 
 export interface PanelType {
@@ -116,18 +32,25 @@ export default forwardRef<PanelType, PanelProps>(({ onHide, keyHide, bgHide, chi
     },
   }))
 
-  // console.log(visible)
+  const window = useWindowDimensions()
+  const width = Math.min(520, window.width - 20)
+  const above = position.y > window.height / 2
+  const anchor = Math.max(10, above ? window.height - position.y + 6 : position.y + position.h + 6)
   return (
     <Modal
       ref={modalRef}
       onHide={onHide}
-      onStartShouldSetResponder={() => true}
+      bgColor={menuScrim}
       keyHide={keyHide}
       bgHide={bgHide}
     >
-      <Panel buttonPosition={position} onHide={() => modalRef.current?.setVisible(false)}>
+      <MenuSurface compact style={{
+        position: 'absolute', left: (window.width - width) / 2, width, borderRadius: 21,
+        maxHeight: Math.max(80, window.height - anchor - 32),
+        ...(above ? { bottom: anchor } : { top: anchor }),
+      }}>
         {children}
-      </Panel>
+      </MenuSurface>
     </Modal>
   )
 })

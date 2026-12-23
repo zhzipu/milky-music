@@ -30,7 +30,6 @@ const defaultSetting: LX.AppSetting = {
     nav_my_playlist: true,
     nav_followed_artists: true,
     nav_subscribed_albums: true,
-    nav_onedrive: true,
     nav_bilibili: true,
   },
 
@@ -95,7 +94,6 @@ const defaultSetting: LX.AppSetting = {
   'menu.playMV': true,
   'menu.songDetail': true,
   'menu.dislike': true,
-  'menu.downloadOneDrive': true,
 
   'menu.moveTo': true,
   'menu.changePosition': true,

@@ -1,67 +1,46 @@
-import { useMemo } from 'react'
-
-import { View } from 'react-native'
+import { Pressable, StyleSheet, View } from 'react-native'
+import Svg, { Path } from 'react-native-svg'
 import Text from '@/components/common/Text'
 import { useSettingValue } from '@/store/setting/hook'
 import { updateSetting } from '@/core/common'
 import { useI18n } from '@/lang'
-import styles from './style'
-import CheckBox from '@/components/common/CheckBox'
+import { useTheme } from '@/store/theme/hook'
+import { getSP } from '@/theme/spotify/tokens'
 
-type Align_Type = LX.AppSetting['playDetail.style.align']
+const positions = ['left', 'center', 'right'] as const
 
-const ALIGN_LIST = ['left', 'center', 'right'] as const
-
-const useActive = (id: Align_Type) => {
-  const x = useSettingValue('playDetail.style.align')
-  const isActive = useMemo(() => x == id, [x, id])
-  return isActive
-}
-
-const Item = ({
-  id,
-  name,
-  change,
-}: {
-  id: Align_Type
-  name: string
-  change: (id: Align_Type) => void
-}) => {
-  const isActive = useActive(id)
-  // const [toggleCheckBox, setToggleCheckBox] = useState(false)
-  return (
-    <CheckBox
-      marginBottom={3}
-      check={isActive}
-      label={name}
-      onChange={() => {
-        change(id)
-      }}
-      need
-    />
-  )
-}
-
-export default () => {
+export default function SettingLrcAlign() {
   const t = useI18n()
-  const list = useMemo(() => {
-    return ALIGN_LIST.map((id) => ({ id, name: t(`play_detail_setting_lrc_align_${id}`) }))
-  }, [t])
-
-  const setPosition = (id: Align_Type) => {
-    updateSetting({ 'playDetail.style.align': id })
-  }
-
+  const { colors } = getSP(useTheme().isDark)
+  const align = useSettingValue('playDetail.style.align')
   return (
-    <View style={styles.container}>
-      <Text>{t('play_detail_setting_lrc_align')}</Text>
-      <View style={styles.content}>
-        <View style={styles.list}>
-          {list.map(({ id, name }) => (
-            <Item name={name} id={id} key={id} change={setPosition} />
-          ))}
-        </View>
+    <View style={styles.row}>
+      <Text style={styles.label} color={colors.text}>{t('play_detail_setting_lrc_align')}</Text>
+      <View style={[styles.track, { backgroundColor: colors.interactive }]}>
+        {positions.map((id, index) => {
+          const selected = align === id
+          const start = 3 + index * 3
+          return (
+            <Pressable
+              key={id} accessibilityRole="radio" accessibilityState={{ checked: selected }}
+              accessibilityLabel={t(`play_detail_setting_lrc_align_${id}`)}
+              onPress={() => { if (!selected) updateSetting({ 'playDetail.style.align': id }) }}
+              style={[styles.segment, selected && { backgroundColor: colors.text }]}
+            >
+              <Svg width={21} height={21} viewBox="0 0 24 24">
+                <Path d={`M3 5h18 M${start} 10h12 M3 15h18 M${start} 20h12`} stroke={selected ? colors.bg : colors.textSecondary} strokeWidth={1.8} strokeLinecap="round" />
+              </Svg>
+            </Pressable>
+          )
+        })}
       </View>
     </View>
   )
 }
+
+const styles = StyleSheet.create({
+  row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 8 },
+  label: { flexShrink: 1, fontWeight: '500' },
+  track: { padding: 3, borderRadius: 14, flexDirection: 'row' },
+  segment: { width: 46, height: 38, alignItems: 'center', justifyContent: 'center', borderRadius: 11 },
+})

@@ -33,7 +33,7 @@ interface Step {
 const STEPS: Step[] = [
   { stage: 'audio', title: '准备音频', hint: '本地曲目直接读，B 站等在线曲目先下载整首' },
   { stage: 'recognize', title: '识别歌声', hint: '云端识别（阿里云百炼），整首歌会上传' },
-  { stage: 'align', title: '生成歌词', hint: '有现成歌词就对准时间，没有就用识别文本成行' },
+  { stage: 'align', title: '生成歌词', hint: '从头到尾更新整首歌词，保留当前播放位置' },
 ]
 
 const indexOfStage = (stage: AlignStage) => STEPS.findIndex((step) => step.stage === stage)

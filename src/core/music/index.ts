@@ -14,11 +14,6 @@ import {
   getLyricInfo as getLocalLyricInfo,
 } from './local'
 import {
-  getMusicUrl as getOneDriveMusicUrl,
-  getPicUrl as getOneDrivePicUrl,
-  getLyricInfo as getOneDriveLyricInfo,
-} from '@/core/oneDrive/music'
-import {
   getMusicUrl as getBiliMusicUrl,
   getPicUrl as getBiliPicUrl,
   getLyricInfo as getBiliLyricInfo,
@@ -40,9 +35,6 @@ export const getMusicUrl = async ({
   if ('progress' in musicInfo) {
     return getDownloadMusicUrl({ musicInfo, isRefresh, onToggleSource, allowToggleSource })
   } else if (musicInfo.source == 'local') {
-    if ('oneDrive' in musicInfo.meta) {
-      return getOneDriveMusicUrl({ musicInfo: musicInfo as LX.OneDrive.MusicInfo, isRefresh })
-    }
     return getLocalMusicUrl({ musicInfo, isRefresh, onToggleSource, allowToggleSource })
   } else if (musicInfo.source == 'bili') {
     return getBiliMusicUrl({ musicInfo: musicInfo as LX.Music.MusicInfo_bili, isRefresh, quality })
@@ -65,9 +57,6 @@ export const getPicPath = async ({
   if ('progress' in musicInfo) {
     return getDownloadPicUrl({ musicInfo, isRefresh, listId, onToggleSource })
   } else if (musicInfo.source == 'local') {
-    if ('oneDrive' in musicInfo.meta) {
-      return getOneDrivePicUrl({ musicInfo: musicInfo as LX.OneDrive.MusicInfo, isRefresh, listId })
-    }
     return getLocalPicUrl({ musicInfo, isRefresh, listId, onToggleSource })
   } else if (musicInfo.source == 'bili') {
     return getBiliPicUrl({ musicInfo: musicInfo as LX.Music.MusicInfo_bili, isRefresh })
@@ -88,9 +77,6 @@ export const getLyricInfo = async ({
   if ('progress' in musicInfo) {
     return getDownloadLyricInfo({ musicInfo, isRefresh, onToggleSource })
   } else if (musicInfo.source == 'local') {
-    if ('oneDrive' in musicInfo.meta) {
-      return getOneDriveLyricInfo({ musicInfo: musicInfo as LX.OneDrive.MusicInfo, isRefresh })
-    }
     return getLocalLyricInfo({ musicInfo, isRefresh, onToggleSource })
   } else if (musicInfo.source == 'bili') {
     return getBiliLyricInfo({ musicInfo: musicInfo as LX.Music.MusicInfo_bili, isRefresh })

@@ -33,6 +33,7 @@ const HERO_PADDING = 16
 export interface PlaylistDetailProps {
   listId: string
   listName: string
+  downloadedSongs?: LX.Music.MusicInfoLocal[]
   onBack: () => void
   highlightMusicId?: string
 }
@@ -72,15 +73,16 @@ const formatTotal = (seconds: number) => {
   return `${h} 小时 ${m % 60} 分`
 }
 
-const PlaylistDetail = ({ listId, listName, onBack, highlightMusicId }: PlaylistDetailProps) => {
+const PlaylistDetail = ({ listId, listName, downloadedSongs, onBack, highlightMusicId }: PlaylistDetailProps) => {
   const theme = useTheme()
   const sp = getSP(theme.isDark)
   const t = useI18n()
   const statusBarHeight = useStatusbarHeight()
   const topInset = Math.max(statusBarHeight, StatusBar.currentHeight ?? 0)
-  const [musics, setMusics] = useState<LX.Music.MusicInfo[]>([])
+  const [storedSongs, setMusics] = useState<LX.Music.MusicInfo[]>([])
+  const musics: LX.Music.MusicInfo[] = downloadedSongs ?? storedSongs
   const selection = useTrackSelection(musics, { listId })
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(!downloadedSongs)
   const [highlightId, setHighlightId] = useState(highlightMusicId)
   const scrollRef = useRef<FlatList<LX.Music.MusicInfo>>(null)
   const [headerHeight, setHeaderHeight] = useState(0)
@@ -133,13 +135,14 @@ const PlaylistDetail = ({ listId, listName, onBack, highlightMusicId }: Playlist
   }, [])
 
   useEffect(() => {
+    if (downloadedSongs) return
     load()
     const handleUpdate = (ids: string[]) => { if (ids.includes(listId)) load() }
     global.app_event.on('myListMusicUpdate', handleUpdate)
     return () => {
       global.app_event.off('myListMusicUpdate', handleUpdate)
     }
-  }, [listId, load])
+  }, [listId, load, downloadedSongs])
 
   // 返回键回歌单列表
   useEffect(() => {
@@ -150,11 +153,12 @@ const PlaylistDetail = ({ listId, listName, onBack, highlightMusicId }: Playlist
     return () => { sub.remove() }
   }, [onBack])
 
-  const cover = getCover(musics.length ? musics[musics.length - 1] : null)
+  const cover = getCover(downloadedSongs ? musics[0] : musics[musics.length - 1])
   const totalSeconds = useMemo(() => musics.reduce((sum, item) => sum + parseDuration(item), 0), [musics])
 
   const playFrom = useCallback((index: number, random = false) => {
-    const list = [...musics] as LX.Music.MusicInfoOnline[]
+    if (!musics.length) return
+    const list = [...musics]
     if (random) {
       for (let i = list.length - 1; i > 0; i--) {
         const j = Math.floor(Math.random() * (i + 1))
@@ -180,7 +184,7 @@ const PlaylistDetail = ({ listId, listName, onBack, highlightMusicId }: Playlist
             {/* Do not decode a 1dp placeholder and stretch that bitmap later. */}
             {heroSize > 0 && (cover
               ? <Image key={heroSize} url={cover} style={{ width: heroSize, height: heroSize }} />
-              : <Icon name="album" size={72} color={sp.colors.textTertiary} />)}
+              : <Icon name={downloadedSongs ? 'download-2' : 'album'} size={72} color={sp.colors.textTertiary} />)}
           <TouchableOpacity
             style={styles.heroBackBtn}
             onPress={onBack}
@@ -208,7 +212,7 @@ const PlaylistDetail = ({ listId, listName, onBack, highlightMusicId }: Playlist
             {`${t('music_song_count', { num: musics.length })}${totalSeconds ? ` · ${formatTotal(totalSeconds)}` : ''}`}
           </Text>
 
-          <View style={styles.pillRow}>
+          {musics.length > 0 && <View style={styles.pillRow}>
             <TouchableOpacity
               style={[styles.pill, { backgroundColor: sp.colors.accent }]}
               activeOpacity={0.85}
@@ -229,9 +233,9 @@ const PlaylistDetail = ({ listId, listName, onBack, highlightMusicId }: Playlist
                 {t('music_shuffle_play')}
               </Text>
             </TouchableOpacity>
-          </View>
+          </View>}
         </View>
-  ), [heroSize, cover, sp, onBack, t, listName, musics.length, totalSeconds, handlePlay, handleShuffle])
+  ), [heroSize, cover, sp, onBack, t, listName, musics.length, totalSeconds, handlePlay, handleShuffle, downloadedSongs])
 
   return (
     <View style={[styles.container, { paddingTop: topInset }]} onLayout={handleLayout}>
@@ -247,10 +251,10 @@ const PlaylistDetail = ({ listId, listName, onBack, highlightMusicId }: Playlist
         maxToRenderPerBatch={8}
         windowSize={5}
         keyExtractor={(music, index) => `${music.id}_${index}`}
-        extraData={selection.selectedList}
+        extraData={{ selectedList: selection.selectedList, highlightId }}
         ListHeaderComponent={listHeader}
         ListFooterComponent={<View style={{ height: HOME_BOTTOM_OVERLAY_HEIGHT }} />}
-        ListEmptyComponent={loading ? null : <Text size={13} style={[styles.empty, { color: sp.colors.textTertiary }]}>{t('music_recent_empty')}</Text>}
+        ListEmptyComponent={loading ? null : <Text size={13} style={[styles.empty, { color: sp.colors.textSecondary }]}>{t(downloadedSongs ? 'music_download_empty' : 'music_recent_empty')}</Text>}
         getItemLayout={(_, index) => ({ length: NUMBERED_TRACK_HEIGHT, offset: headerHeight + index * NUMBERED_TRACK_HEIGHT, index })}
         renderItem={({ item, index }) => <NumberedTrackRow music={item} index={index} selected={highlightId === item.id || selection.isSelected(item)} duration={formatTime(parseDuration(item))} onPress={handleRowPress} onLongPress={selection.start} />}
         ref={scrollRef}

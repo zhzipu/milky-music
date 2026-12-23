@@ -1,3 +1,4 @@
+import { dialogMaxWidth } from '@/components/common/MenuSurface'
 import { useMemo, useState } from 'react'
 import { ScrollView, TouchableOpacity, View } from 'react-native'
 
@@ -37,6 +38,7 @@ const EditListItem = ({ itemWidth, playlistType }: { itemWidth: number, playlist
         style={{
           ...listStyles.button,
           borderColor: theme['c-primary-light-200-alpha-700'],
+          borderWidth: 1,
           borderStyle: 'dashed',
         }}
         onPress={() => {
@@ -88,10 +90,8 @@ export default ({
   }, [playlistType, localLists, onlinePlaylists, uid])
 
   const itemWidth = useMemo(() => {
-    let w = Math.floor(windowSize.width * 0.9 - PADDING)
-    let n = Math.floor(w / MIN_WIDTH)
-    if (n > 10) n = 10
-    return Math.floor((w - 1) / n)
+    const w = Math.min(windowSize.width * 0.9, dialogMaxWidth) - PADDING
+    return Math.floor((w - 1) / Math.max(1, Math.floor(w / MIN_WIDTH)))
   }, [windowSize])
 
   return (

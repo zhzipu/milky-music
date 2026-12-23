@@ -6,13 +6,11 @@ import List from './List'
 import { useI18n } from '@/lang'
 import { addListMusics, moveListMusics } from '@/core/list'
 import settingState from '@/store/setting/state'
-import { useTheme } from '@/store/theme/hook'
-import Button from '@/components/common/Button'
+import Segmented from '@/components/common/Segmented'
 import { getPlaylistType, savePlaylistType } from '@/utils/data'
 import wyApi from '@/utils/musicSdk/wy/user'
 import {addWyLikedSong, removeWyLikedSong, updateWySubscribedPlaylistTrackCount} from '@/store/user/action'
 import { clearListDetailCache } from '@/core/songlist'
-import {Text, View} from "react-native";
 import {useWySubscribedPlaylists} from "@/store/user/hook.ts";
 
 export interface SelectInfo {
@@ -40,7 +38,6 @@ export default forwardRef<MusicMultiAddModalType, MusicMultiAddModalProps>(({ on
   const dialogRef = useRef<DialogType>(null)
   const [selectInfo, setSelectInfo] = useState<SelectInfo>(initSelectInfo)
   const [playlistType, setPlaylistType] = useState<'local' | 'online'>('local')
-  const theme = useTheme()
   const subscribedPlaylists = useWySubscribedPlaylists()
 
   useEffect(() => {
@@ -157,18 +154,11 @@ export default forwardRef<MusicMultiAddModalType, MusicMultiAddModalProps>(({ on
   }
 
   return (
-    <Dialog ref={dialogRef} onHide={handleHide}>
+    <Dialog ref={dialogRef} onHide={handleHide} title={selectInfo.selectedList.length > 0 ? <Title selectedList={selectInfo.selectedList} isMove={selectInfo.isMove} /> : undefined}>
       {selectInfo.selectedList.length ? (
         <>
-          <Title selectedList={selectInfo.selectedList} isMove={selectInfo.isMove} />
-          <View style={{ flexDirection: 'row', justifyContent: 'center', paddingVertical: 10 }}>
-            <Button onPress={() => handlePlaylistTypeChange('local')} style={{ marginRight: 10, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 4, backgroundColor: playlistType === 'local' ? theme['c-button-background-active'] : theme['c-button-background'] }}>
-              <Text color={theme['c-button-font']}>本地歌单</Text>
-            </Button>
-            <Button onPress={() => handlePlaylistTypeChange('online')} style={{ paddingHorizontal: 10, paddingVertical: 5, borderRadius: 4, backgroundColor: playlistType === 'online' ? theme['c-button-background-active'] : theme['c-button-background'] }}>
-              <Text color={theme['c-button-font']}>在线歌单</Text>
-            </Button>
-          </View>
+          <Segmented value={playlistType} onChange={handlePlaylistTypeChange}
+            items={[{ key: 'local', label: '本地歌单' }, { key: 'online', label: '在线歌单' }]} />
           <List listId={selectInfo.listId} onPress={handleSelect} playlistType={playlistType} />
         </>
       ) : null}

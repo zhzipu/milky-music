@@ -1,6 +1,6 @@
-import { storageDataPrefix, storageDataPrefixOld } from '@/config/constant'
+import { NAV_MENUS, storageDataPrefix, storageDataPrefixOld } from '@/config/constant'
 import defaultSetting from '@/config/defaultSetting'
-import { getData, removeData, saveData } from '@/plugins/storage'
+import { getData, removeData, removeDataMultiple, saveData } from '@/plugins/storage'
 import migrateSetting from './migrateSetting'
 import settingState from '@/store/setting/state'
 import { migrateMetaData, migrateListData } from './migrate'
@@ -76,6 +76,11 @@ export const updateSetting = (setting?: Partial<LX.AppSetting> | null, isInit: b
     originSetting = { ...defaultSetting }
   } else originSetting = settingState.setting
 
+  if (setting?.['common.navStatus'] && typeof setting['common.navStatus'] === 'object') {
+    const nav = setting['common.navStatus']
+    const activeMenus = Object.fromEntries(NAV_MENUS.filter(({ id }) => id in nav).map(({ id }) => [id, nav[id]]))
+    setting = { ...setting, 'common.navStatus': activeMenus }
+  }
   const result = mergeSetting(originSetting, setting)
 
   result.setting.version = defaultSetting.version
@@ -85,6 +90,11 @@ export const updateSetting = (setting?: Partial<LX.AppSetting> | null, isInit: b
 
 export const initSetting = async () => {
   let setting: Partial<LX.AppSetting> | null = await getData(storageDataPrefix.setting)
+  // 升级时只清理已停用服务的本地授权和索引，不访问远端文件。
+  if (setting && ('menu.downloadOneDrive' in setting || 'nav_onedrive' in Object(setting['common.navStatus']))) {
+    await removeDataMultiple(['@onedrive_auth', '@onedrive_pending_auth', '@onedrive_config'])
+      .catch(() => console.warn('旧版云盘授权缓存清理失败'))
+  }
 
   // try migrate setting before v1
   if (!setting) {

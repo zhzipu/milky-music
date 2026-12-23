@@ -54,6 +54,7 @@ const mapItem = (item: NeteaseMatchItem): RecognitionResult | null => {
 
 export interface NeteaseEngineOptions {
   signal?: AbortSignal
+  fingerprint?: (pcm: Uint8Array) => Promise<string>
   /** 回报诊断信息（指纹长度、命中数、返回码等），用于面板上的调试信息 */
   onDetail?: (text: string) => void
 }
@@ -72,7 +73,7 @@ export const recognizeByNetease = async (
 
   let fingerprint = ''
   try {
-    fingerprint = await computeAfpFingerprint(bytes)
+    fingerprint = await (options.fingerprint ?? computeAfpFingerprint)(bytes)
   } catch (err: any) {
     const message = err?.message ?? '未知错误'
     console.log('[识曲] 网易云指纹计算失败：', message)

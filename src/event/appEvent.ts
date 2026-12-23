@@ -11,7 +11,6 @@ import {COMPONENT_IDS, LIST_IDS, type NAV_ID_Type} from '@/config/constant'
 import {navigations} from "@/navigation";
 import {getDailyRecCache} from "@/utils/data.ts";
 import {toast} from "@/utils/tools.ts";
-import { isOneDriveMusicInfo } from '@/core/oneDrive/utils'
 import { setMyMusicSegment } from '@/screens/Home/Views/MyMusic/segment'
 
 // {
@@ -198,14 +197,6 @@ export class AppEvent extends Event {
     const rawMusicInfo = playMusicInfo.musicInfo
     const musicInfo = rawMusicInfo && 'progress' in rawMusicInfo ? rawMusicInfo.metadata.musicInfo : rawMusicInfo
 
-    if (isOneDriveMusicInfo(musicInfo)) {
-      if (commonState.navActiveId !== 'nav_onedrive') setNavActiveId('nav_onedrive')
-      setTimeout(() => {
-        this.emit('jumpOneDrivePosition')
-      }, 200)
-      return
-    }
-
     if (!listId || !musicInfo) {
       // 「我的列表」已并入「我的歌单」，这里切到该页的本地列表分段
       setMyMusicSegment('local')
@@ -330,10 +321,6 @@ export class AppEvent extends Event {
   }
   playlist_updated(data: { source: string, listId: string }) {
     this.emit('playlist_updated', data)
-  }
-
-  jumpOneDrivePosition() {
-    this.emit('jumpOneDrivePosition')
   }
 }
 

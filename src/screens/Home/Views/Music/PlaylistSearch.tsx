@@ -10,7 +10,7 @@ import { HOME_BOTTOM_OVERLAY_HEIGHT } from '@/components/spotify/layout'
 import { filterPlaylistSongs, type PlaylistMatch } from './playlistSearchMatch'
 
 export default function PlaylistSearch({ lists, onSelect }: {
-  lists: Array<{ id: string; name: string }>
+  lists: Array<{ id: string; name: string; songs?: LX.Music.MusicInfo[] }>
   onSelect: (match: PlaylistMatch) => void
 }) {
   const sp = getSP(useTheme().isDark)
@@ -29,7 +29,7 @@ export default function PlaylistSearch({ lists, onSelect }: {
     setLoading(true)
     setFailed(false)
     void Promise.all(lists.map(async list => {
-      const musics = await getListMusics(list.id)
+      const musics = list.songs ?? await getListMusics(list.id)
       return musics.map(music => ({ listId: list.id, listName: list.name, music }))
     })).then(groups => {
       if (!cancelled) setEntries(groups.flat())
@@ -61,7 +61,7 @@ export default function PlaylistSearch({ lists, onSelect }: {
               <Text numberOfLines={1} size={12} color={sp.colors.textSecondary}>{item.music.singer} · {item.listName}</Text>
             </Pressable>
           )}
-          ListEmptyComponent={<Text color={sp.colors.textSecondary}>{query.trim() ? '没有找到匹配的歌曲' : '输入关键词搜索我的收藏及已保存的歌单'}</Text>}
+          ListEmptyComponent={<Text color={sp.colors.textSecondary}>{query.trim() ? '没有找到匹配的歌曲' : '搜索我的收藏、已下载和自建歌单'}</Text>}
         />
       )}
     </View>

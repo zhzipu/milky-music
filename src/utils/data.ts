@@ -9,6 +9,7 @@ import {
 } from '@/plugins/storage'
 import { DEFAULT_SETTING, LIST_IDS, storageDataPrefix, type NAV_ID_Type } from '@/config/constant'
 import { throttle } from './common'
+import { isSupportedTrack } from './music'
 // import { gzip, ungzip } from '@/utils/nativeModules/gzip'
 // import { readFile, writeFile, temporaryDirectoryPath, unlink } from '@/utils/fs'
 // import { isNotificationsEnabled, openNotificationPermissionActivity, shareText } from '@/utils/nativeModules/utils'
@@ -467,7 +468,8 @@ export const savePlayHistory = async (history: LX.Player.PlayHistoryItem[]) => {
 }
 
 export const getPlayHistory = async () => {
-  return getData<LX.Player.PlayHistoryItem[] | null>(playHistoryStorageKey).then((history) => history ?? [])
+  const history = await getData<LX.Player.PlayHistoryItem[] | null>(playHistoryStorageKey)
+  return (history ?? []).filter(item => item.musicInfo && isSupportedTrack(item.musicInfo))
 }
 
 let selectedManagedFolder: string | null = ''

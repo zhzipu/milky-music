@@ -15,6 +15,7 @@ export interface DorpDownMenuProps<T extends Menus> extends Omit<MenuProps<T>, '
 
 export default <T extends Menus>({
   menus,
+  title,
   onPress,
   height,
   fontSize,
@@ -47,6 +48,7 @@ export default <T extends Menus>({
       <Menu
         ref={menuRef}
         menus={menus}
+        title={title}
         center={center}
         onPress={onPress}
         fontSize={fontSize}

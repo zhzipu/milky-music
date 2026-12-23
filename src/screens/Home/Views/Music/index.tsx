@@ -23,6 +23,7 @@ import { HOME_BOTTOM_OVERLAY_HEIGHT } from '@/components/spotify/layout'
 import { useTheme } from '@/store/theme/hook'
 import { useNavActiveId } from '@/store/common/hook'
 import { useMyList } from '@/store/list/hook'
+import { useDownloadedSongs } from '@/store/download/hook'
 import { usePlayMusicInfo } from '@/store/player/hook'
 import { getSP } from '@/theme/spotify/tokens'
 import { useI18n } from '@/lang'
@@ -34,6 +35,8 @@ import PlaylistSearch from './PlaylistSearch'
 import { useDetailDock } from '../../detailDockState'
 import { handleRemove as handleRemovePlaylist } from '../Mylist/MyList/listAction'
 import { createStyle } from '@/utils/tools'
+import { subscribeCurrentSongLocation } from './searchInteraction'
+import { setNavActiveId } from '@/core/common'
 
 const RECENT_LIMIT = 20
 
@@ -69,6 +72,7 @@ const Music = () => {
   }, [])
 
   const allList = useMyList()
+  const downloads = useDownloadedSongs()
   const playMusicInfo = usePlayMusicInfo()
   /** 正在播放的那首歌所属的列表（列表 id 可能是 default/search 这类临时队列） */
   const playingListId = playMusicInfo.listId ?? LIST_IDS.DEFAULT
@@ -102,9 +106,17 @@ const Music = () => {
   const [listCovers, setListCovers] = useState<Record<string, { cover: string | null; count: number }>>({})
 
   const localLists = useMemo(
-    () => allList.filter(item => item.id !== LIST_IDS.DEFAULT),
+    () => allList.filter(item => item.id !== LIST_IDS.DEFAULT && item.id !== LIST_IDS.DOWNLOAD),
     [allList],
   )
+
+  // 仅在首页展示，不写入自建歌单或同步列表。
+  const playlists = useMemo(() => {
+    const lists: Array<{ id: string; name: string; songs?: LX.Music.MusicInfoLocal[] }> = [...localLists]
+    const index = lists.findIndex(item => item.id === LIST_IDS.LOVE)
+    lists.splice(index + 1, 0, { id: LIST_IDS.DOWNLOAD, name: t('list_name_download'), songs: downloads })
+    return lists
+  }, [localLists, downloads, t])
 
   const loadListCovers = useCallback(() => {
     void Promise.all(localLists.map(list =>
@@ -134,7 +146,8 @@ const Music = () => {
   }, [loadListCovers])
 
   /** 点歌单后在本页内切到「歌单详情」（布局参考 doc 里的 ② 歌单详情） */
-  const [detail, setDetail] = useState<{ id: string; name: string; musicId?: string } | null>(null)
+  const [detail, setDetail] = useState<{ id: string; name: string; musicId?: string; locateRequest?: number } | null>(null)
+  const locateRequest = useRef(0)
   const [searchOpen, setSearchOpen] = useState(false)
   const navId = useNavActiveId()
   useDetailDock(searchOpen && !detail && navId === 'nav_music')
@@ -148,9 +161,16 @@ const Music = () => {
   }, [searchOpen, detail, navId])
 
   const handleOpenList = useCallback((id: string, name: string) => {
-    setActiveList(id)
+    if (id !== LIST_IDS.DOWNLOAD) setActiveList(id)
     setDetail({ id, name })
   }, [])
+
+  useEffect(() => subscribeCurrentSongLocation((listId, musicId) => {
+    setNavActiveId('nav_music')
+    setSearchOpen(false)
+    if (listId !== LIST_IDS.DOWNLOAD) setActiveList(listId)
+    setDetail({ id: listId, name: t('music_current_list'), musicId, locateRequest: ++locateRequest.current })
+  }), [t])
 
   const handleCloseDetail = useCallback(() => { setDetail(null) }, [])
 
@@ -198,7 +218,7 @@ const Music = () => {
   }, [loadRecent])
 
   const handlePlay = useCallback((index: number) => {
-    const list = recent.map(item => item.musicInfo) as LX.Music.MusicInfoOnline[]
+    const list = recent.map(item => item.musicInfo)
     void playOnlineList('play_history', list, index)
   }, [recent])
 
@@ -233,9 +253,10 @@ const Music = () => {
   if (detail) {
     return (
       <PlaylistDetail
-        key={`${detail.id}:${detail.musicId ?? ''}`}
+        key={`${detail.id}:${detail.musicId ?? ''}:${detail.locateRequest ?? ''}`}
         listId={detail.id}
         listName={detail.name}
+        downloadedSongs={detail.id === LIST_IDS.DOWNLOAD ? downloads : undefined}
         onBack={handleCloseDetail}
         highlightMusicId={detail.musicId}
       />
@@ -249,8 +270,8 @@ const Music = () => {
           <Icon name="close" size={20} color={sp.colors.text} />
         </TouchableOpacity>
       )} />
-      <PlaylistSearch lists={localLists} onSelect={({ listId, listName, music }) => {
-        setActiveList(listId)
+      <PlaylistSearch lists={playlists} onSelect={({ listId, listName, music }) => {
+        if (listId !== LIST_IDS.DOWNLOAD) setActiveList(listId)
         setDetail({ id: listId, name: listName, musicId: music.id })
         setSearchOpen(false)
       }} />
@@ -306,22 +327,22 @@ const Music = () => {
         </TouchableOpacity>
 
         {/* 本地列表：图标同样取「该列表最后添加曲目的封面」 */}
-        {localLists.map((list) => {
-          const info = listCovers[list.id]
+        {playlists.map((list) => {
+          const info = list.songs ? { cover: getCover(list.songs[0]), count: list.songs.length } : listCovers[list.id]
           return (
             <TouchableOpacity
               key={list.id}
               style={styles.row}
               activeOpacity={0.8}
               onPress={() => { handleOpenList(list.id, list.name) }}
-              onLongPress={list.id === LIST_IDS.LOVE ? undefined : () => {
+              onLongPress={list.id === LIST_IDS.LOVE || list.id === LIST_IDS.DOWNLOAD ? undefined : () => {
                 handleRemovePlaylist(list as LX.List.UserListInfo)
               }}
             >
               <View style={[styles.rowThumb, { backgroundColor: sp.colors.surfaceElevated }]}>
                 {info?.cover
                   ? <Image url={info.cover} style={styles.rowThumbImage} />
-                  : <Icon name="album" size={22} color={sp.colors.textTertiary} />}
+                  : <Icon name={list.songs ? 'download-2' : 'album'} size={22} color={sp.colors.textTertiary} />}
               </View>
               <View style={styles.rowTexts}>
                 <Text size={15} numberOfLines={1} style={{ color: sp.colors.text, fontWeight: '600' }} allowFontScaling={false}>

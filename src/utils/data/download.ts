@@ -1,14 +1,28 @@
 import { getData, saveData } from '@/plugins/storage';
 import { storageDataPrefix } from '@/config/constant';
+import { isSupportedTrack } from '@/utils/music';
+import { downloadedSong } from '@/store/download/playlist';
 
 const DOWNLOAD_TASKS_KEY = storageDataPrefix.downloadList;
 
+// 旧版上传任务的 filePath 指向已清理的临时文件，不能作为本地下载恢复。
+const localTasks = (tasks: LX.Download.DownloadTask[]) => {
+  const result: LX.Download.DownloadTask[] = [];
+  for (const task of tasks) {
+    if ('target' in task && task.target != null && task.target !== 'local') continue;
+    if (isSupportedTrack(task.musicInfo)) result.push(task);
+    else if (task.status === 'completed' && task.filePath && !task.isRemoteSynced) {
+      // 旧版云盘歌曲已经保存到本机的副本仍可播放，不保留原来的临时链接。
+      const musicInfo = downloadedSong(task);
+      musicInfo.meta.picUrl = null;
+      result.push({ ...task, musicInfo });
+    }
+  }
+  return result;
+};
+
 export const normalizeDownloadTasks = (tasks: LX.Download.DownloadTask[]): LX.Download.DownloadTask[] =>
-  tasks.map(task => {
-    task = {
-      ...task,
-      target: task.target ?? 'local',
-    };
+  localTasks(tasks).map(task => {
     if (task.status === 'downloading' || task.status === 'waiting') {
       return { ...task, status: 'paused' };
     }
@@ -16,7 +30,7 @@ export const normalizeDownloadTasks = (tasks: LX.Download.DownloadTask[]): LX.Do
   });
 
 export const normalizeDownloadTasksForSync = (tasks: LX.Download.DownloadTask[]): LX.Download.DownloadTask[] =>
-  tasks.map(task => ({
+  localTasks(tasks).map(task => ({
     ...task,
     status: 'paused',
     errorMsg: '',

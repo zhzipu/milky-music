@@ -6,7 +6,7 @@
  */
 import { SignatureGenerator, type SignatureResult } from '../vendor/shazamSignature'
 import { selectConsensusKey } from '../decision'
-import { createRequestSignal, randomUuid } from '../utils'
+import { createRequestSignal, randomUuid, throwIfAborted } from '../utils'
 import { RecognitionError, type RecognitionResult } from '../types'
 
 const REQUEST_TIMEOUT_MS = 10000
@@ -50,6 +50,7 @@ const mapTrack = (track: any, timestamp: number): RecognitionResult => ({
 
 const tagSamples = async (samples: Int16Array, signal?: AbortSignal): Promise<any | null> => {
   const signature = await computeSignature(samples)
+  throwIfAborted(signal)
   const timestamp = Date.now()
   const base = `https://amp.shazam.com/discovery/v5/zh/CN/android/-/tag/${randomUuid(true)}/${randomUuid()}`
   const query = new URLSearchParams({
@@ -99,6 +100,14 @@ const tagSamples = async (samples: Int16Array, signal?: AbortSignal): Promise<an
   return body
 }
 
+// 悬浮识曲跨轮次校验。单段返回的候选项不能直接作为最终结果。
+export const matchShazamSegment = async (samples: Int16Array, signal: AbortSignal): Promise<RecognitionResult | null> => {
+  const body = await tagSamples(samples, signal)
+  return body?.track?.key ? mapTrack(body.track, Date.now()) : null
+}
+
+export const shazamTail = (samples: Int16Array) => samples.subarray(-CONSENSUS_SEGMENT_SECONDS * SAMPLE_RATE)
+
 /**
  * 按上游规则切分：整段 + 头 6 秒 + 尾 6 秒。
  *
@@ -110,7 +119,7 @@ const getRecognitionSegments = (samples: Int16Array): Int16Array[] => {
   const total = samples.length
   if (total < CONSENSUS_MIN_SECONDS * SAMPLE_RATE) return [samples]
   const segment = CONSENSUS_SEGMENT_SECONDS * SAMPLE_RATE
-  return [samples.slice(0, segment), samples.slice(total - segment), samples]
+  return [samples.slice(0, segment), shazamTail(samples), samples]
 }
 
 const SEGMENT_LABELS = ['头6s', '尾6s', '整段']
